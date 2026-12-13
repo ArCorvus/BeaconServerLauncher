@@ -1,4 +1,4 @@
-// Небольшие общие элементы интерфейса.
+// Small shared UI elements.
 import { ReactNode, useEffect } from "react";
 
 export function Modal(props: {

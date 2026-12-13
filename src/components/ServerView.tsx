@@ -1,4 +1,4 @@
-// Страница выбранного сервера: запуск, настройки, консоль, моды.
+// Selected server page: launch, settings, console, mods.
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, describe, errText, JavaRuntime, ModEntry, ServerInfo } from "../api";
@@ -111,9 +111,9 @@ export function ServerView(props: {
   );
 }
 
-// ---------------- сбой при запуске ----------------
+// ---------------- startup failure ----------------
 
-/** Через сколько секунд тишины в логе при запуске считать, что сервер завис. */
+/** Seconds of log silence during startup after which the server is considered hung. */
 const SILENCE_SECONDS = 120;
 
 function ForceStopButton({ server: s, big }: { server: ServerInfo; big?: boolean }) {
@@ -159,7 +159,7 @@ function StartProblem({ server: s, lastLogAt }: { server: ServerInfo; lastLogAt?
   );
 }
 
-// ---------------- статус ----------------
+// ---------------- status ----------------
 
 function StatusBar({ server: s }: { server: ServerInfo }) {
   const [copied, setCopied] = useState(false);
@@ -194,7 +194,7 @@ function StatusBar({ server: s }: { server: ServerInfo }) {
   );
 }
 
-// ---------------- главное: основные настройки ----------------
+// ---------------- main: basic settings ----------------
 
 const DEFAULTS: Record<string, string> = {
   motd: "A Minecraft Server",
@@ -326,7 +326,7 @@ function MainTab({ server: s, onChanged }: { server: ServerInfo; onChanged: (s?:
   );
 }
 
-// ---------------- консоль ----------------
+// ---------------- console ----------------
 
 const QUICK: [string, string][] = [
   ["☀ День", "time set day"],
@@ -361,7 +361,7 @@ function ConsoleTab({ server: s, log, busy }: { server: ServerInfo; log: string[
     try {
       await api.sendCommand(s.id, c);
     } catch {
-      /* сервер не запущен */
+      /* server is not running */
     }
   };
 
@@ -429,7 +429,7 @@ function ConsoleTab({ server: s, log, busy }: { server: ServerInfo; log: string[
   );
 }
 
-// ---------------- моды ----------------
+// ---------------- mods ----------------
 
 function ModsTab({ server: s }: { server: ServerInfo }) {
   const [mods, setMods] = useState<ModEntry[] | null>(null);
@@ -529,7 +529,7 @@ function ModsTab({ server: s }: { server: ServerInfo }) {
   );
 }
 
-// ---------------- расширенные ----------------
+// ---------------- advanced ----------------
 
 function AdvancedTab({
   server: s,

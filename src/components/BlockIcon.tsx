@@ -1,4 +1,4 @@
-// Пиксельные иконки серверов (8×8), нарисованы вручную.
+// Pixel server icons (8×8), hand-drawn.
 
 const PALETTE: Record<string, string> = {
   G: "#62b23d", g: "#4a8f2b", D: "#8b5a2b", d: "#6b4421",

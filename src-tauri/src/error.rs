@@ -1,4 +1,4 @@
-//! Ошибка для команд Tauri: любая ошибка превращается в строку для интерфейса.
+//! Error type for Tauri commands: any error is turned into a string for the UI.
 
 use serde::{Serialize, Serializer};
 

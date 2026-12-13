@@ -1,4 +1,4 @@
-//! MC Server Launcher — локальный лаунчер серверов Minecraft (в духе Prism Launcher).
+//! MC Server Launcher: a local Minecraft server launcher (in the spirit of Prism Launcher).
 
 mod commands;
 mod error;
@@ -9,6 +9,7 @@ mod modmeta;
 mod mojang;
 mod prism;
 mod runner;
+mod server_import;
 mod servers;
 mod settings;
 mod util;
@@ -24,7 +25,7 @@ pub struct AppState {
     pub settings: Mutex<settings::Settings>,
     pub http: reqwest::Client,
     pub runner: runner::Runner,
-    /// Серверы, которые сейчас устанавливаются.
+    /// Servers that are being installed right now.
     pub installing: Mutex<HashSet<String>>,
     pub manifest: tokio::sync::Mutex<Option<mojang::Manifest>>,
 }
@@ -43,7 +44,7 @@ impl AppState {
         prism::detect(manual.as_deref()).map(|(p, _)| p)
     }
 
-    /// Папка для Java, скачанных лаунчером.
+    /// Folder for Java runtimes downloaded by the launcher.
     pub fn java_dir(&self) -> PathBuf {
         self.data_dir.join("java")
     }
@@ -75,7 +76,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Не закрываться молча, пока работают серверы: спросить в интерфейсе.
+            // Do not close silently while servers are running: ask in the UI.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<AppState>();
                 if state.runner.any_running() {
@@ -112,6 +113,8 @@ pub fn run() {
             commands::prism_instances,
             commands::prism_analyze,
             commands::prism_import,
+            commands::server_analyze,
+            commands::server_import,
             commands::open_server_folder,
             commands::open_path,
             commands::open_url,

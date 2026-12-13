@@ -1,4 +1,4 @@
-//! Чтение метаданных мода из .jar: имя, версия и признаки «только для клиента».
+//! Reading mod metadata from a .jar: name, version and "client only" hints.
 
 use std::io::{Read, Seek};
 use std::path::Path;
@@ -9,9 +9,9 @@ pub struct ModMeta {
     pub id: Option<String>,
     pub name: Option<String>,
     pub version: Option<String>,
-    /// Почему мод, похоже, только клиентский.
+    /// Why the mod looks client-only.
     pub client_hint: Option<String>,
-    /// Признак надёжный (явно указан автором), а не догадка.
+    /// The hint is reliable (declared by the author) rather than a guess.
     pub client_certain: bool,
 }
 
@@ -30,7 +30,7 @@ fn toml_str(v: Option<&toml::Value>) -> Option<String> {
     v.and_then(|x| x.as_str()).map(str::to_string).filter(|s| !s.is_empty())
 }
 
-/// Значение `key="..."` простым разбором строк (если TOML не читается).
+/// Value of `key="..."` via plain line scanning (when the TOML does not parse).
 fn scan_value(text: &str, key: &str) -> Option<String> {
     text.lines().find_map(|l| {
         let l = l.trim();
@@ -112,7 +112,7 @@ pub fn read(path: &Path) -> ModMeta {
     meta
 }
 
-/// Известные клиентские моды (запасной вариант, когда других данных нет).
+/// Known client-only mods (fallback when there is no other data).
 pub const KNOWN_CLIENT_MODS: &[&str] = &[
     "oculus", "iris", "sodium", "embeddium", "rubidium", "magnesium", "optifine",
     "xaerominimap", "xaeroworldmap", "entityculling", "entity_model_features",

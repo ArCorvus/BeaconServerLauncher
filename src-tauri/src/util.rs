@@ -1,4 +1,4 @@
-//! Общие помощники: загрузка файлов, сравнение версий, копирование, хеши.
+//! Shared helpers: downloads, version comparison, copying, hashes.
 
 use anyhow::{bail, Context, Result};
 use sha1::{Digest, Sha1};
@@ -9,7 +9,7 @@ use tokio::io::AsyncWriteExt;
 
 use crate::install::Progress;
 
-/// Скачать файл в `dest` (через временный `.part`), сообщая прогресс.
+/// Download a file to `dest` (via a temporary `.part`), reporting progress.
 pub async fn download(
     http: &reqwest::Client,
     url: &str,
@@ -77,7 +77,7 @@ pub async fn get_text(http: &reqwest::Client, url: &str) -> Result<String> {
     Ok(resp.text().await?)
 }
 
-/// Сравнение версий вида `1.20.1`, `47.4.23`, `0.16.10`: по числовым частям.
+/// Compare versions like `1.20.1`, `47.4.23`, `0.16.10` by their numeric parts.
 pub fn cmp_versions(a: &str, b: &str) -> Ordering {
     let split = |s: &str| -> Vec<String> {
         s.split(|c: char| !c.is_ascii_alphanumeric())
@@ -100,7 +100,7 @@ pub fn cmp_versions(a: &str, b: &str) -> Ordering {
     pa.len().cmp(&pb.len())
 }
 
-/// Рекурсивное копирование папки. Возвращает число файлов.
+/// Recursive folder copy. Returns the number of files.
 pub fn copy_dir(src: &Path, dst: &Path) -> Result<u64> {
     let mut count = 0;
     std::fs::create_dir_all(dst)?;
@@ -133,7 +133,7 @@ pub fn sha1_file(path: &Path) -> Result<String> {
     Ok(hex::encode(h.finalize()))
 }
 
-/// Безопасное имя папки из названия сервера (только латиница/цифры).
+/// Safe folder name from a server name (ASCII letters/digits only).
 pub fn slug(name: &str) -> String {
     let mut out = String::new();
     for c in name.chars() {
@@ -151,7 +151,7 @@ pub fn slug(name: &str) -> String {
     }
 }
 
-/// Разбор строки аргументов с учётом кавычек.
+/// Split an argument string, honoring quotes.
 pub fn split_args(s: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();

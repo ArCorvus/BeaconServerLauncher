@@ -1,4 +1,4 @@
-//! Данные о версиях Minecraft от Mojang.
+//! Minecraft version data from Mojang.
 
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};

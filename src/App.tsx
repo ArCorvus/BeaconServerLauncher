@@ -4,12 +4,13 @@ import { api, describe, errText, ServerInfo, SettingsView, Status } from "./api"
 import { BlockIcon } from "./components/BlockIcon";
 import { CreateDialog } from "./components/CreateDialog";
 import { ImportDialog } from "./components/ImportDialog";
+import { ServerImportDialog } from "./components/ServerImportDialog";
 import { ServerView } from "./components/ServerView";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Modal } from "./components/ui";
 import "./App.css";
 
-type Dialog = null | "create" | "import" | "settings" | "eula" | "exit" | "delete";
+type Dialog = null | "create" | "import" | "serverImport" | "settings" | "eula" | "exit" | "delete";
 
 interface LogEvent {
   id: string;
@@ -67,7 +68,7 @@ export default function App() {
     [refresh, updateOne],
   );
 
-  // Начальная загрузка и подписка на события бэкенда.
+  // Initial load and subscription to backend events.
   useEffect(() => {
     refresh();
     api.getSettings().then(setSettings);
@@ -92,7 +93,7 @@ export default function App() {
         setServers((list) =>
           list.map((s) => (s.id === p.id ? { ...s, status: p.status, players: p.players, problem: p.problem } : s)),
         );
-        if (p.status === "running") refreshOne(p.id); // обновить адрес/порт
+        if (p.status === "running") refreshOne(p.id); // refresh address/port
         if (p.status === "stopped" && p.exitCode && p.exitCode !== 0) {
           setToast("Сервер завершился с ошибкой. Посмотрите вкладку «Консоль».");
         }
@@ -112,7 +113,7 @@ export default function App() {
     };
   }, [refresh, refreshOne]);
 
-  // Подгрузить лог выбранного сервера (если он был до открытия окна).
+  // Load the log of the selected server (it may predate the window).
   useEffect(() => {
     if (!selected) return;
     api.getLog(selected).then((lines) => {
@@ -158,6 +159,7 @@ export default function App() {
             + Новый сервер
           </button>
           <button onClick={() => setDialog("import")}>⇣ Из Prism</button>
+          <button onClick={() => setDialog("serverImport")}>📦 Готовый сервер</button>
           <button className="icon-btn" title="Настройки" onClick={() => setDialog("settings")}>
             ⚙
           </button>
@@ -209,13 +211,16 @@ export default function App() {
             <div className="welcome">
               <BlockIcon name="grass" size={96} />
               <h1>Свой сервер Minecraft</h1>
-              <p className="muted">Создайте сервер с нуля или превратите в сервер любую игру из Prism Launcher.</p>
+              <p className="muted">Создайте сервер с нуля, превратите в сервер игру из Prism Launcher или добавьте готовый сервер из папки или архива.</p>
               <div className="row center">
                 <button className="primary big" onClick={() => setDialog("create")}>
                   + Новый сервер
                 </button>
                 <button className="big" onClick={() => setDialog("import")}>
                   ⇣ Из Prism
+                </button>
+                <button className="big" onClick={() => setDialog("serverImport")}>
+                  📦 Готовый сервер
                 </button>
               </div>
             </div>
@@ -239,6 +244,9 @@ export default function App() {
           onImported={created}
           onOpenSettings={() => setDialog("settings")}
         />
+      )}
+      {dialog === "serverImport" && (
+        <ServerImportDialog advanced={advanced} onClose={() => setDialog(null)} onImported={created} />
       )}
       {dialog === "settings" && (
         <SettingsDialog
@@ -306,10 +314,17 @@ export default function App() {
             </>
           }
         >
-          <p>
-            Сервер «{server.name}» вместе с миром будет перемещён в корзину. Если передумаете — его можно
-            восстановить из корзины.
-          </p>
+          {server.location ? (
+            <p>
+              Сервер «{server.name}» будет убран из списка. Его файлы и мир останутся на месте, в папке{" "}
+              <b>{server.location}</b>.
+            </p>
+          ) : (
+            <p>
+              Сервер «{server.name}» вместе с миром будет перемещён в корзину. Если передумаете — его можно
+              восстановить из корзины.
+            </p>
+          )}
         </Modal>
       )}
       {dialog === "exit" && (

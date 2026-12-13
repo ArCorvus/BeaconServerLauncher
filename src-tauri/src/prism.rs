@@ -1,4 +1,4 @@
-//! Prism Launcher: поиск установки, список инстансов, анализ и импорт в сервер.
+//! Prism Launcher: locating the install, listing instances, analysis and import into a server.
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{install::Progress, loaders::LoaderKind, modmeta, util};
 
-// ---------- поиск Prism ----------
+// ---------- locating Prism ----------
 
 fn is_prism_data(p: &Path) -> bool {
     p.join("prismlauncher.cfg").is_file() || p.join("instances").is_dir() && p.join("meta").is_dir()
@@ -26,17 +26,17 @@ fn candidates() -> Vec<PathBuf> {
     v
 }
 
-/// Найти папку данных Prism: сначала путь из настроек, потом стандартные места.
-/// Возвращает (папка, как найдена).
+/// Find the Prism data folder: the path from settings first, then the standard locations.
+/// Returns (folder, how it was found).
 pub fn detect(manual: Option<&str>) -> Option<(PathBuf, &'static str)> {
     if let Some(m) = manual.map(str::trim).filter(|m| !m.is_empty()) {
         let p = PathBuf::from(m);
-        // Указали exe-файл — берём его папку.
+        // An exe file was given: use its folder.
         let p = if p.is_file() { p.parent().map(Path::to_path_buf).unwrap_or(p) } else { p };
         if is_prism_data(&p) {
             return Some((p, "manual"));
         }
-        // macOS: data рядом с .app не лежит; проверим вложенную папку
+        // macOS: data does not live next to the .app; check a nested folder
         if is_prism_data(&p.join("PrismLauncher")) {
             return Some((p.join("PrismLauncher"), "manual"));
         }
@@ -44,7 +44,7 @@ pub fn detect(manual: Option<&str>) -> Option<(PathBuf, &'static str)> {
     candidates().into_iter().find(|p| is_prism_data(p)).map(|p| (p, "auto"))
 }
 
-/// Ini-файлы Qt: снять кавычки и раскодировать `\xHHHH`.
+/// Qt ini files: strip quotes and decode `\xHHHH`.
 fn qt_value(raw: &str) -> String {
     let s = raw.trim();
     let s = s.strip_prefix('"').and_then(|x| x.strip_suffix('"')).unwrap_or(s);
@@ -104,7 +104,7 @@ pub fn instances_dir(root: &Path) -> PathBuf {
     }
 }
 
-// ---------- инстансы ----------
+// ---------- instances ----------
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -117,7 +117,7 @@ pub struct InstanceInfo {
     pub mod_count: usize,
     pub pack_type: Option<String>,
     pub max_mem: Option<u32>,
-    /// Java, которую Prism использует для этого инстанса.
+    /// The Java Prism uses for this instance.
     pub java_path: Option<String>,
 }
 
@@ -205,7 +205,7 @@ fn instance_path(root: &Path, id: &str) -> Result<PathBuf> {
     Ok(p)
 }
 
-// ---------- анализ ----------
+// ---------- analysis ----------
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -214,7 +214,7 @@ pub struct ImportMod {
     pub name: String,
     /// client | server | both | maybe_client | unknown
     pub side: String,
-    /// Данные надёжные (а не догадка).
+    /// The data is reliable (not a guess).
     pub certain: bool,
     pub reason: String,
     pub include: bool,
@@ -238,12 +238,12 @@ pub struct Analysis {
     pub suggested_memory: u32,
 }
 
-/// Папки, нужные серверу (копируем по умолчанию).
+/// Folders the server needs (copied by default).
 const SERVER_FOLDERS: &[&str] = &[
     "config", "defaultconfigs", "kubejs", "scripts", "global_packs", "global_data_packs",
     "datapacks", "openloader", "paxi", "patchouli_books",
 ];
-/// Папки, которые не показываем вовсе.
+/// Folders that are never shown.
 const HIDDEN_FOLDERS: &[&str] = &[
     "mods", "saves", "logs", "crash-reports", "screenshots", ".mixin.out", ".cache", "cache",
     "natives", "assets", "versions", "libraries",
@@ -256,7 +256,7 @@ struct IndexEntry {
     sha1: Option<String>,
 }
 
-/// Метаданные Prism/packwiz: mods/.index/*.pw.toml
+/// Prism/packwiz metadata: mods/.index/*.pw.toml
 fn read_index(mods: &Path) -> HashMap<String, IndexEntry> {
     let mut map = HashMap::new();
     let Ok(rd) = std::fs::read_dir(mods.join(".index")) else { return map };
@@ -285,7 +285,7 @@ struct ModrinthSide {
     server: String,
 }
 
-/// Спросить Modrinth по хешам файлов, нужен ли мод на сервере.
+/// Ask Modrinth by file hashes whether a mod is needed on the server.
 async fn modrinth_sides(http: &reqwest::Client, hashes: &[String]) -> Result<HashMap<String, ModrinthSide>> {
     let mut hash_to_project: HashMap<String, String> = HashMap::new();
     for chunk in hashes.chunks(500) {
@@ -456,7 +456,7 @@ fn classify(m: &LocalMod, modrinth: &HashMap<String, ModrinthSide>) -> (&'static
     ("unknown", false, "нет данных — оставляем".into())
 }
 
-// ---------- импорт ----------
+// ---------- import ----------
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -474,7 +474,7 @@ pub struct ImportPlan {
     pub mods: Vec<String>,
     pub folders: Vec<String>,
     pub world: Option<String>,
-    /// Java инстанса в Prism (возьмём её, если версия подходит).
+    /// Java of the Prism instance (used if its version matches).
     pub java: Option<String>,
 }
 
@@ -505,7 +505,7 @@ pub fn plan(root: &Path, req: &ImportRequest) -> Result<(InstanceInfo, ImportPla
     ))
 }
 
-/// Скопировать моды, папки и мир из инстанса в папку сервера.
+/// Copy mods, folders and the world from the instance into the server folder.
 pub async fn copy_files(plan: ImportPlan, dir: PathBuf, p: Progress) -> Result<()> {
     tokio::task::spawn_blocking(move || -> Result<()> {
         let mods = dir.join("mods");
@@ -530,7 +530,7 @@ pub async fn copy_files(plan: ImportPlan, dir: PathBuf, p: Progress) -> Result<(
             p.msg(format!("Копирую мир «{w}»…"));
             let src = plan.game_dir.join("saves").join(w);
             util::copy_dir(&src, &dir.join("world"))?;
-            // клиентские файлы, которые серверу не нужны
+            // client-side files the server does not need
             let _ = std::fs::remove_file(dir.join("world").join("session.lock"));
         }
         Ok(())
@@ -550,8 +550,8 @@ mod tests {
     }
 }
 
-/// Проверка на настоящем Prism: `cargo test real_prism -- --ignored --nocapture`
-/// (путь берётся из переменной MCSRV_PRISM).
+/// Check against a real Prism: `cargo test real_prism -- --ignored --nocapture`
+/// (the path comes from the MCSRV_PRISM variable).
 #[cfg(test)]
 mod real_tests {
     use super::*;

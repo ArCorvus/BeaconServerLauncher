@@ -28,6 +28,7 @@ npm run tauri dev
 | `src-tauri/src/loaders.rs` | Версии и установка Vanilla / Fabric / Forge / NeoForge / Quilt; `detect_launch` — единый запуск (разбирает `run.bat`/`run.sh` Forge, иначе `-jar`) |
 | `src-tauri/src/java.rs` | Поиск Java (Prism, своя папка, JAVA_HOME), выбор по версии из манифеста Mojang, скачивание Temurin |
 | `src-tauri/src/prism.rs` | Поиск Prism (вручную / портативный / стандартные места), инстансы, анализ модов (метаданные Prism → Modrinth по sha1 → `fabric.mod.json`/`mods.toml` → список известных), копирование |
+| `src-tauri/src/server_import.rs` | Импорт готового сервера из папки или .zip (CurseForge server pack): распознавание версии и загрузчика по скриптам, libraries, jar-файлам и логу (ничего не запускается), копирование / распаковка / использование папки на месте |
 | `src-tauri/src/runner.rs` | Процесс сервера: консоль, статус «готов», игроки, остановка командой `stop` |
 | `src-tauri/src/install.rs` | Фоновая установка с событиями прогресса |
 | `src-tauri/src/commands.rs` | Команды для интерфейса |

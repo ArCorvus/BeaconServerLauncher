@@ -1,4 +1,4 @@
-//! Поиск Java (в Prism, в своей папке, JAVA_HOME) и скачивание Temurin при необходимости.
+//! Java discovery (Prism, own folder, JAVA_HOME) and Temurin download when needed.
 
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
@@ -19,7 +19,7 @@ pub struct JavaRuntime {
     pub vm: String,
 }
 
-/// Номер основной версии: "1.8.0_382" → 8, "17.0.15" → 17, "25" → 25.
+/// Major version number: "1.8.0_382" → 8, "17.0.15" → 17, "25" → 25.
 pub fn parse_major(v: &str) -> Option<u32> {
     let v = v.trim().trim_matches('"');
     let mut parts = v.split(|c: char| !c.is_ascii_digit()).filter(|p| !p.is_empty());
@@ -31,7 +31,7 @@ pub fn parse_major(v: &str) -> Option<u32> {
     }
 }
 
-/// Найти исполняемые файлы java в папке (до заданной глубины).
+/// Find java executables inside a folder (up to the given depth).
 fn find_java_bins(root: &Path, depth: u32, out: &mut Vec<PathBuf>) {
     let candidate = root.join("bin").join(util::java_exe_name());
     if candidate.is_file() {
@@ -50,7 +50,7 @@ fn find_java_bins(root: &Path, depth: u32, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Значение `KEY="..."` из файла `release` рядом с bin.
+/// Value of `KEY="..."` from the `release` file next to bin.
 fn release_value(bin: &Path, key: &str) -> Option<String> {
     let home = bin.parent()?.parent()?;
     let text = std::fs::read_to_string(home.join("release")).ok()?;
@@ -64,8 +64,8 @@ fn version_from_release(bin: &Path) -> Option<String> {
     release_value(bin, "JAVA_VERSION")
 }
 
-/// Виртуальная машина: hotspot или openj9. С OpenJ9 часть модов работает неправильно
-/// (например, оптимизаторы генерации мира), поэтому её выбираем в последнюю очередь.
+/// Virtual machine: hotspot or openj9. Some mods misbehave on OpenJ9
+/// (e.g. world generation optimizers), so it is picked last.
 fn vm_of(bin: &Path) -> String {
     let variant = release_value(bin, "JVM_VARIANT").unwrap_or_default().to_lowercase();
     let j9 = bin.parent().map(|b| b.join("j9vm").is_dir()).unwrap_or(false);
@@ -102,13 +102,13 @@ fn runtime_from_bin(bin: &Path, source: &str) -> Option<JavaRuntime> {
     })
 }
 
-/// Описание одной Java по пути к java/javaw (javaw заменяется на java — нужна консоль).
+/// Describe a single Java by its java/javaw path (javaw is replaced by java: console output is needed).
 pub fn runtime_at(path: &Path) -> Option<JavaRuntime> {
     let bin = console_java(path);
     bin.is_file().then(|| runtime_from_bin(&bin, "custom")).flatten()
 }
 
-/// javaw.exe → java.exe рядом (у javaw нет вывода в консоль).
+/// javaw.exe → the java.exe next to it (javaw has no console output).
 pub fn console_java(path: &Path) -> PathBuf {
     let is_javaw = path
         .file_stem()
@@ -121,7 +121,7 @@ pub fn console_java(path: &Path) -> PathBuf {
     }
 }
 
-/// Все найденные Java: сначала из Prism, потом свои, потом JAVA_HOME.
+/// All discovered Java runtimes: Prism first, then our own, then JAVA_HOME.
 pub fn discover(prism_root: Option<&Path>, managed_dir: &Path) -> Vec<JavaRuntime> {
     let mut list = Vec::new();
     let mut seen = HashSet::new();
@@ -147,8 +147,8 @@ pub fn discover(prism_root: Option<&Path>, managed_dir: &Path) -> Vec<JavaRuntim
     list
 }
 
-/// Подходящая Java: точное совпадение основной версии (Java 16 заменяем на 17),
-/// HotSpot предпочтительнее OpenJ9.
+/// Suitable Java: exact major version match (Java 16 is replaced by 17),
+/// HotSpot is preferred over OpenJ9.
 pub fn pick(list: &[JavaRuntime], required: u32) -> Option<JavaRuntime> {
     let want = if required == 16 { 17 } else { required };
     list.iter()
@@ -157,7 +157,7 @@ pub fn pick(list: &[JavaRuntime], required: u32) -> Option<JavaRuntime> {
         .cloned()
 }
 
-/// Найти нужную Java или скачать её.
+/// Find the required Java or download it.
 pub async fn ensure(st: &AppState, required: u32, p: &Progress) -> Result<PathBuf> {
     let prism = st.prism_root();
     let list = discover(prism.as_deref(), &st.java_dir());
@@ -167,7 +167,7 @@ pub async fn ensure(st: &AppState, required: u32, p: &Progress) -> Result<PathBu
             p.log(format!("Java {}: {} ({})", j.major, j.path, j.source));
             return Ok(PathBuf::from(&j.path));
         }
-        // Есть только OpenJ9 — надёжнее скачать обычную Java.
+        // Only OpenJ9 is available: downloading a regular (HotSpot) Java is safer.
         p.log(format!("Java {} есть только на OpenJ9 ({}), скачиваю обычную", j.major, j.path));
     }
     let major = if required == 16 { 17 } else { required };

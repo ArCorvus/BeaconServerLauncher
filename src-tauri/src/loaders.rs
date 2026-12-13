@@ -1,4 +1,4 @@
-//! Загрузчики модов: списки версий, установка сервера и единый способ запуска.
+//! Mod loaders: version lists, server installation and a uniform way to launch.
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -34,7 +34,7 @@ impl LoaderKind {
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct LoaderVersions {
-    /// Новые сверху.
+    /// Newest first.
     pub versions: Vec<String>,
     pub recommended: Option<String>,
 }
@@ -50,7 +50,7 @@ fn sort_desc(v: &mut Vec<String>) {
     v.dedup();
 }
 
-/// Достать все `<version>…</version>` из maven-metadata.xml.
+/// Extract all `<version>…</version>` values from maven-metadata.xml.
 fn maven_versions(xml: &str) -> Vec<String> {
     xml.split("<version>")
         .skip(1)
@@ -59,7 +59,7 @@ fn maven_versions(xml: &str) -> Vec<String> {
         .collect()
 }
 
-/// Префикс версий NeoForge для версии Minecraft: 1.21.1 → "21.1.", 1.21 → "21.0.".
+/// NeoForge version prefix for a Minecraft version: 1.21.1 → "21.1.", 1.21 → "21.0.".
 fn neoforge_prefix(mc: &str) -> String {
     let parts: Vec<&str> = mc.split('.').collect();
     if parts.first() == Some(&"1") {
@@ -104,7 +104,7 @@ pub async fn versions(http: &reqwest::Client, kind: LoaderKind, mc: &str) -> Res
             let mut versions: Vec<String> = maven_versions(&xml)
                 .into_iter()
                 .filter_map(|v| v.strip_prefix(&prefix).map(str::to_string))
-                // старые сборки вида 1.7.10-10.13.4.1614-1.7.10 не поддерживаем
+                // old builds like 1.7.10-10.13.4.1614-1.7.10 are not supported
                 .filter(|v| !v.contains('-'))
                 .collect();
             sort_desc(&mut versions);
@@ -156,7 +156,7 @@ pub async fn versions(http: &reqwest::Client, kind: LoaderKind, mc: &str) -> Res
     }
 }
 
-/// Установить файлы сервера. Возвращает фактическую версию загрузчика.
+/// Install the server files. Returns the actual loader version.
 pub async fn install(
     http: &reqwest::Client,
     kind: LoaderKind,
@@ -311,7 +311,7 @@ async fn pipe_lines<R: AsyncRead + Unpin>(r: R, p: Progress) {
     }
 }
 
-/// Запустить java с аргументами, выводя всё в консоль сервера.
+/// Run java with arguments, forwarding all output to the server console.
 async fn run_java(java: &Path, args: &[String], cwd: &Path, p: &Progress) -> Result<()> {
     let mut cmd = tokio::process::Command::new(java);
     cmd.args(args)
@@ -342,7 +342,7 @@ async fn run_java(java: &Path, args: &[String], cwd: &Path, p: &Progress) -> Res
     Ok(())
 }
 
-/// Разобрать run.bat / run.sh, который создают Forge и NeoForge.
+/// Parse the run.bat / run.sh created by Forge and NeoForge.
 fn parse_run_script(path: &Path) -> Option<Vec<String>> {
     let text = std::fs::read_to_string(path).ok()?;
     for line in text.lines() {
@@ -378,7 +378,7 @@ fn find_jar(dir: &Path, pred: impl Fn(&str) -> bool) -> Option<PathBuf> {
     found.into_iter().next()
 }
 
-/// Единый способ запуска: определить аргументы после JVM-опций (без nogui).
+/// Uniform launch: determine the arguments that follow the JVM options (without nogui).
 pub fn detect_launch(dir: &Path) -> Result<Vec<String>> {
     let script = dir.join(if cfg!(windows) { "run.bat" } else { "run.sh" });
     if let Some(args) = parse_run_script(&script) {
@@ -395,6 +395,11 @@ pub fn detect_launch(dir: &Path) -> Result<Vec<String>> {
             return Ok(jar_args(dir.join(name)));
         }
     }
+    // Fabric's standalone launcher from fabricmc.net, e.g.
+    // fabric-server-mc.26.3-loader.0.20.1-launcher.1.1.2.jar
+    if let Some(j) = find_jar(dir, |n| n.starts_with("fabric-server") || n.starts_with("quilt-server")) {
+        return Ok(jar_args(j));
+    }
     if let Some(j) = find_jar(dir, |n| n.starts_with("forge-") || n.starts_with("neoforge-")) {
         return Ok(jar_args(j));
     }
@@ -405,6 +410,26 @@ pub fn detect_launch(dir: &Path) -> Result<Vec<String>> {
         return Ok(jar_args(j));
     }
     bail!("Не найден файл запуска сервера. Попробуйте переустановить сервер.")
+}
+
+/// True when the folder already has everything needed to launch:
+/// the launch target exists and every `@args-file` / `-jar` file it references is present.
+pub fn launch_ready(dir: &Path) -> bool {
+    let Ok(args) = detect_launch(dir) else { return false };
+    let mut it = args.iter().peekable();
+    while let Some(a) = it.next() {
+        if let Some(file) = a.strip_prefix('@') {
+            if !dir.join(file).is_file() {
+                return false;
+            }
+        } else if a == "-jar" {
+            match it.next() {
+                Some(jar) if dir.join(jar).is_file() => {}
+                _ => return false,
+            }
+        }
+    }
+    true
 }
 
 #[cfg(test)]

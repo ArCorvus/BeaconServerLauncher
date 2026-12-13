@@ -1,4 +1,4 @@
-// Создание нового сервера.
+// Creating a new server.
 import { useEffect, useState } from "react";
 import { api, errText, Loader, LOADER_TITLE, LoaderVersions, McVersion, ServerInfo } from "../api";
 import { BlockIcon, ICON_KEYS } from "./BlockIcon";

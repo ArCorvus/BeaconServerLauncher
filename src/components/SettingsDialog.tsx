@@ -1,4 +1,4 @@
-// Настройки лаунчера: папки, Prism, найденные Java.
+// Launcher settings: folders, Prism, discovered Java runtimes.
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { api, errText, JavaRuntime, SettingsView } from "../api";

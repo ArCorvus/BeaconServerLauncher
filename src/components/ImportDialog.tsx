@@ -1,4 +1,4 @@
-// Создание сервера из инстанса Prism Launcher.
+// Creating a server from a Prism Launcher instance.
 import { useEffect, useMemo, useState } from "react";
 import { Analysis, api, describe, errText, ImportMod, InstanceInfo, ServerInfo } from "../api";
 import { Field, MemorySlider, Modal, Spinner } from "./ui";
@@ -82,7 +82,7 @@ export function ImportDialog(props: {
     }
   };
 
-  // Шаг 1: выбор инстанса
+  // Step 1: pick an instance
   if (!selected) {
     return (
       <Modal title="Сервер из Prism Launcher" onClose={props.onClose} wide>
@@ -115,7 +115,7 @@ export function ImportDialog(props: {
     );
   }
 
-  // Шаг 2: что переносим
+  // Step 2: what to carry over
   const visibleMods =
     analysis?.mods.filter((m) => !filter || m.name.toLowerCase().includes(filter.toLowerCase())) ?? [];
   return (

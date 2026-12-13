@@ -1,4 +1,4 @@
-//! Запуск серверов: процесс java, консоль, статус, игроки, остановка.
+//! Running servers: java process, console, status, players, stopping.
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde::Serialize;
@@ -28,18 +28,18 @@ struct Proc {
     status: Status,
     kill: Option<oneshot::Sender<()>>,
     players: BTreeSet<String>,
-    /// Похоже, сервер сломался при запуске (строка из лога).
+    /// The server apparently broke during startup (line from the log).
     problem: Option<String>,
 }
 
-/// Текущее состояние сервера.
+/// Current server state.
 pub struct Snapshot {
     pub status: Status,
     pub players: Vec<String>,
     pub problem: Option<String>,
 }
 
-/// Строки лога, после которых сервер обычно не запускается или зависает.
+/// Log lines after which the server usually fails to start or hangs.
 const FATAL_MARKERS: &[&str] = &[
     "Caught exception in thread",
     "Exception generating new chunk",
@@ -78,7 +78,7 @@ pub struct Runner {
 }
 
 impl Runner {
-    /// Добавить строку в консоль сервера и отправить её в интерфейс.
+    /// Append a line to the server console and send it to the UI.
     pub fn log(&self, app: &AppHandle, id: &str, line: impl Into<String>) {
         let line = line.into();
         {
@@ -240,7 +240,7 @@ impl Runner {
         });
     }
 
-    /// Разбор строк лога: сервер готов, игрок зашёл/вышел.
+    /// Parse log lines: server ready, player joined/left.
     fn on_line(&self, app: &AppHandle, id: &str, line: &str) {
         let msg = line.rsplit_once("]: ").map(|(_, m)| m).unwrap_or(line).trim();
         let mut changed = false;
@@ -279,7 +279,7 @@ impl Runner {
         Ok(())
     }
 
-    /// Корректная остановка (команда stop), через 2 минуты — принудительно.
+    /// Graceful stop (the stop command); forced after 2 minutes.
     pub async fn stop(&self, app: &AppHandle, id: &str) -> Result<()> {
         let generation = match self.procs.lock().unwrap().get(id) {
             Some(p) => p.generation,

@@ -1,4 +1,4 @@
-//! Настройки лаунчера (settings.json в папке конфигурации приложения).
+//! Launcher settings (settings.json in the app config folder).
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
-    /// Папка с серверами. Пусто — `~/MCServers`.
+    /// Servers folder. Empty: `~/MCServers`.
     pub servers_dir: Option<String>,
-    /// Путь к Prism Launcher, указанный вручную. Пусто — автопоиск.
+    /// Prism Launcher path set manually. Empty: auto-detect.
     pub prism_path: Option<String>,
-    /// Показывать расширенные настройки.
+    /// Show advanced settings.
     pub advanced_mode: bool,
 }
 

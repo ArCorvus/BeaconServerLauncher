@@ -1,4 +1,4 @@
-//! Команды, которые вызывает интерфейс.
+//! Commands invoked by the UI.
 
 use anyhow::anyhow;
 use serde::{Deserialize, Serialize};
@@ -12,9 +12,9 @@ use crate::loaders::{self, LoaderKind, LoaderVersions};
 use crate::runner::Status;
 use crate::servers::{self, ModEntry, ServerConfig};
 use crate::settings::{self, Settings};
-use crate::{java, mojang, prism, AppState};
+use crate::{java, mojang, prism, server_import, AppState};
 
-// ---------- серверы ----------
+// ---------- servers ----------
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,7 +25,7 @@ pub struct ServerInfo {
     pub config: ServerConfig,
     pub status: Status,
     pub players: Vec<String>,
-    /// Строка лога с ошибкой, из-за которой запуск, похоже, сорвался.
+    /// Log line with the error that apparently broke the startup.
     pub problem: Option<String>,
     pub installing: bool,
     pub eula: bool,
@@ -103,7 +103,7 @@ pub fn create_server(app: AppHandle, state: State<'_, AppState>, req: CreateRequ
         ..Default::default()
     };
     let id = servers::create(&base, cfg)?;
-    install::spawn_install(app, id.clone(), None);
+    install::spawn_install(app, id.clone(), install::Job::Fresh);
     Ok(server_info(&state, &base, &id, None)?)
 }
 
@@ -116,7 +116,7 @@ pub fn reinstall_server(app: AppHandle, state: State<'_, AppState>, id: String) 
         return Err(anyhow!("Установка уже идёт").into());
     }
     servers::load(&state.servers_dir(), &id)?;
-    install::spawn_install(app, id, None);
+    install::spawn_install(app, id, install::Job::Fresh);
     Ok(())
 }
 
@@ -125,7 +125,7 @@ pub fn reinstall_server(app: AppHandle, state: State<'_, AppState>, id: String) 
 pub struct ServerPatch {
     pub name: Option<String>,
     pub memory_mb: Option<u32>,
-    /// Пустая строка — автоматический выбор.
+    /// Empty string means automatic selection.
     pub java_path: Option<String>,
     pub jvm_args: Option<String>,
     pub icon: Option<String>,
@@ -166,13 +166,13 @@ pub fn delete_server(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     if !root.join(servers::CONFIG_FILE).is_file() {
         return Err(anyhow!("Сервер не найден").into());
     }
-    // В корзину, чтобы случайно удалённый мир можно было вернуть.
+    // Move to the recycle bin so an accidentally deleted world can be restored.
     trash::delete(&root).map_err(|e| anyhow!("Не удалось удалить: {e}"))?;
     state.runner.clear_log(&id);
     Ok(())
 }
 
-// ---------- запуск ----------
+// ---------- running ----------
 
 #[tauri::command]
 pub async fn start_server(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
@@ -264,7 +264,7 @@ pub async fn stop_all_and_exit(app: AppHandle, state: State<'_, AppState>) -> Cm
     Ok(())
 }
 
-// ---------- настройки сервера ----------
+// ---------- server settings ----------
 
 #[tauri::command]
 pub fn get_properties(state: State<'_, AppState>, id: String) -> Vec<(String, String)> {
@@ -282,7 +282,7 @@ pub fn set_properties(state: State<'_, AppState>, id: String, values: Vec<(Strin
     Ok(())
 }
 
-// ---------- моды ----------
+// ---------- mods ----------
 
 #[tauri::command]
 pub async fn list_mods(state: State<'_, AppState>, id: String) -> CmdResult<Vec<ModEntry>> {
@@ -305,7 +305,7 @@ pub fn add_mods(state: State<'_, AppState>, id: String, files: Vec<String>) -> C
     Ok(servers::add_mods(&servers::server_path(&state.servers_dir(), &id), &files)?)
 }
 
-// ---------- версии ----------
+// ---------- versions ----------
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -329,7 +329,7 @@ pub async fn loader_versions(state: State<'_, AppState>, loader: LoaderKind, mc:
     Ok(loaders::versions(&state.http, loader, &mc).await?)
 }
 
-// ---------- настройки лаунчера, Prism, Java ----------
+// ---------- launcher settings, Prism, Java ----------
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -405,11 +405,56 @@ pub fn prism_import(app: AppHandle, state: State<'_, AppState>, req: prism::Impo
         ..Default::default()
     };
     let id = servers::create(&base, cfg)?;
-    install::spawn_install(app, id.clone(), Some(plan));
+    install::spawn_install(app, id.clone(), install::Job::Prism(plan));
     Ok(server_info(&state, &base, &id, None)?)
 }
 
-// ---------- открыть папку / ссылку ----------
+// ---------- import of an existing server (folder or zip) ----------
+
+#[tauri::command]
+pub async fn server_analyze(path: String) -> CmdResult<server_import::ServerAnalysis> {
+    let p = PathBuf::from(path.trim().trim_matches('"'));
+    Ok(tokio::task::spawn_blocking(move || server_import::analyze(&p)).await??)
+}
+
+#[tauri::command]
+pub fn server_import(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    req: server_import::ServerImportRequest,
+) -> CmdResult<ServerInfo> {
+    let (plan, location) = server_import::plan(&req)?;
+    let base = state.servers_dir();
+    if let Some(loc) = &location {
+        // One folder must not be managed by two servers at once.
+        let same = |a: &Path, b: &Path| {
+            std::fs::canonicalize(a).ok().zip(std::fs::canonicalize(b).ok()).is_some_and(|(x, y)| x == y)
+        };
+        for id in servers::list_ids(&base) {
+            if same(&servers::server_path(&base, &id), loc) {
+                return Err(anyhow!("Эта папка уже добавлена в лаунчер как сервер «{id}»").into());
+            }
+        }
+    }
+    let name = req.name.trim().to_string();
+    let cfg = ServerConfig {
+        name: if name.is_empty() { "Сервер".into() } else { name },
+        mc_version: req.mc_version.trim().to_string(),
+        loader: req.loader,
+        loader_version: req.loader_version.clone().filter(|v| !v.trim().is_empty()),
+        memory_mb: req.memory_mb.clamp(1024, 65536),
+        jvm_args: req.jvm_args.clone().unwrap_or_default(),
+        source: Some(format!("import:{}", req.source.trim())),
+        location: location.map(|l| l.to_string_lossy().to_string()),
+        icon: "tnt".into(),
+        ..Default::default()
+    };
+    let id = servers::create(&base, cfg)?;
+    install::spawn_install(app, id.clone(), install::Job::Server(plan));
+    Ok(server_info(&state, &base, &id, None)?)
+}
+
+// ---------- open folder / link ----------
 
 #[tauri::command]
 pub fn open_server_folder(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {

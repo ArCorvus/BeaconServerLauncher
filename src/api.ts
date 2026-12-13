@@ -1,4 +1,4 @@
-// Типы и вызовы бэкенда (Rust, src-tauri/src/commands.rs).
+// Backend types and calls (Rust, src-tauri/src/commands.rs).
 import { invoke } from "@tauri-apps/api/core";
 
 export type Loader = "vanilla" | "fabric" | "forge" | "neoforge" | "quilt";
@@ -18,11 +18,13 @@ export interface ServerInfo {
   installed: boolean;
   installError?: string | null;
   source?: string | null;
+  /** External folder used in place (server files are not inside the launcher folder). */
+  location?: string | null;
   icon: string;
   created: number;
   status: Status;
   players: string[];
-  /** Строка лога с ошибкой, из-за которой запуск, похоже, сорвался. */
+  /** Log line with the error that apparently broke the startup. */
   problem?: string | null;
   installing: boolean;
   eula: boolean;
@@ -106,6 +108,34 @@ export interface ImportRequest {
   memoryMb: number;
 }
 
+export interface ServerAnalysis {
+  source: string;
+  kind: "dir" | "zip";
+  name: string;
+  mcVersion?: string | null;
+  loader?: Loader | null;
+  loaderVersion?: string | null;
+  notes: string[];
+  warnings: string[];
+  modCount: number;
+  hasWorld: boolean;
+  ready: boolean;
+  packMemory?: number | null;
+  packJvmArgs?: string | null;
+  suggestedMemory: number;
+}
+
+export interface ServerImportRequest {
+  source: string;
+  name: string;
+  mcVersion: string;
+  loader: Loader;
+  loaderVersion?: string | null;
+  memoryMb: number;
+  jvmArgs?: string | null;
+  inPlace: boolean;
+}
+
 export interface CreateRequest {
   name: string;
   mcVersion: string;
@@ -152,6 +182,8 @@ export const api = {
   prismInstances: () => invoke<InstanceInfo[]>("prism_instances"),
   prismAnalyze: (instance: string) => invoke<Analysis>("prism_analyze", { instance }),
   prismImport: (req: ImportRequest) => invoke<ServerInfo>("prism_import", { req }),
+  serverAnalyze: (path: string) => invoke<ServerAnalysis>("server_analyze", { path }),
+  serverImport: (req: ServerImportRequest) => invoke<ServerInfo>("server_import", { req }),
   openServerFolder: (id: string) => invoke<void>("open_server_folder", { id }),
   openPath: (path: string) => invoke<void>("open_path", { path }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),

@@ -208,7 +208,7 @@ input:disabled {
   color: var(--accent);
 }
 
-/* ---------- каркас ---------- */
+/* ---------- layout ---------- */
 .app {
   display: flex;
   flex-direction: column;
@@ -330,7 +330,7 @@ input:disabled {
   text-align: center;
 }
 
-/* ---------- сервер ---------- */
+/* ---------- server ---------- */
 .server-view {
   display: flex;
   flex-direction: column;
@@ -429,7 +429,7 @@ input:disabled {
   min-height: 0;
 }
 
-/* ---------- формы ---------- */
+/* ---------- forms ---------- */
 .field {
   margin-bottom: 14px;
 }
@@ -546,7 +546,7 @@ input:disabled {
   border-color: var(--accent);
 }
 
-/* ---------- консоль ---------- */
+/* ---------- console ---------- */
 .console {
   display: flex;
   flex-direction: column;
@@ -591,7 +591,7 @@ input:disabled {
   font-family: Consolas, monospace;
 }
 
-/* ---------- моды ---------- */
+/* ---------- mods ---------- */
 .mods-toolbar {
   display: flex;
   gap: 12px;
@@ -632,7 +632,7 @@ input:disabled {
   text-overflow: ellipsis;
 }
 
-/* ---------- расширенные ---------- */
+/* ---------- advanced ---------- */
 .props-table {
   display: flex;
   flex-direction: column;
@@ -653,7 +653,7 @@ input:disabled {
   align-self: flex-start;
 }
 
-/* ---------- диалоги ---------- */
+/* ---------- dialogs ---------- */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -852,7 +852,7 @@ input:disabled {
   background: transparent;
 }
 
-/* ---------- сбой при запуске ---------- */
+/* ---------- startup failure ---------- */
 .problem {
   background: #3a2a14;
   border: 1px solid #7a5a22;

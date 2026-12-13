@@ -1,4 +1,4 @@
-//! Серверы на диске: `<папка серверов>/<id>/mcsrv.json` + `<id>/server/`.
+//! Servers on disk: `<servers folder>/<id>/mcsrv.json` + `<id>/server/`.
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -16,15 +16,18 @@ pub struct ServerConfig {
     pub loader: LoaderKind,
     pub loader_version: Option<String>,
     pub memory_mb: u32,
-    /// Своя Java (пусто — подобрать автоматически).
+    /// Custom Java (empty: pick automatically).
     pub java_path: Option<String>,
-    /// Нужная версия Java (узнаём при установке).
+    /// Required Java version (found out during installation).
     pub java_major: Option<u32>,
     pub jvm_args: String,
     pub installed: bool,
     pub install_error: Option<String>,
-    /// Откуда сервер: например "prism:<папка инстанса>".
+    /// Where the server came from, e.g. "prism:<instance folder>".
     pub source: Option<String>,
+    /// Server files live in this external folder (imported "in place")
+    /// instead of `<id>/server/`. Deleting the server never touches it.
+    pub location: Option<String>,
     pub icon: String,
     pub created: u64,
 }
@@ -43,6 +46,7 @@ impl Default for ServerConfig {
             installed: false,
             install_error: None,
             source: None,
+            location: None,
             icon: "grass".into(),
             created: 0,
         }
@@ -53,8 +57,13 @@ pub fn server_root(base: &Path, id: &str) -> PathBuf {
     base.join(id)
 }
 
-/// Папка с файлами самого сервера Minecraft.
+/// Folder with the Minecraft server files themselves.
 pub fn server_path(base: &Path, id: &str) -> PathBuf {
+    if let Ok(cfg) = load(base, id) {
+        if let Some(loc) = cfg.location.filter(|l| !l.trim().is_empty()) {
+            return PathBuf::from(loc);
+        }
+    }
     base.join(id).join("server")
 }
 
@@ -89,7 +98,7 @@ pub fn list_ids(base: &Path) -> Vec<String> {
     ids.into_iter().map(|(_, id)| id).collect()
 }
 
-/// Создать папку нового сервера с уникальным id.
+/// Create the folder of a new server with a unique id.
 pub fn create(base: &Path, mut cfg: ServerConfig) -> Result<String> {
     std::fs::create_dir_all(base)
         .with_context(|| format!("Не удалось создать папку {}", base.display()))?;
@@ -104,7 +113,9 @@ pub fn create(base: &Path, mut cfg: ServerConfig) -> Result<String> {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    std::fs::create_dir_all(server_path(base, &id))?;
+    if cfg.location.is_none() {
+        std::fs::create_dir_all(base.join(&id).join("server"))?;
+    }
     save(base, &id, &cfg)?;
     Ok(id)
 }
@@ -192,7 +203,7 @@ pub fn get_property(dir: &Path, key: &str) -> Option<String> {
     read_properties(dir).into_iter().find(|(k, _)| k == key).map(|(_, v)| v)
 }
 
-/// Записать значения, сохранив порядок и комментарии.
+/// Write values, preserving order and comments.
 pub fn write_properties(dir: &Path, values: &[(String, String)]) -> Result<()> {
     let path = dir.join("server.properties");
     let text = std::fs::read_to_string(&path).unwrap_or_default();
@@ -215,20 +226,20 @@ pub fn write_properties(dir: &Path, values: &[(String, String)]) -> Result<()> {
     Ok(())
 }
 
-/// Начальные настройки нового сервера.
+/// Initial settings of a new server.
 pub fn write_default_properties(dir: &Path, cfg: &ServerConfig) -> Result<()> {
     if dir.join("server.properties").exists() {
         return Ok(());
     }
     let mut v = vec![("motd".to_string(), cfg.name.clone())];
     if cfg.loader != LoaderKind::Vanilla {
-        // модам с полётом (джетпаки и т.п.) иначе сервер выкидывает игроков
+        // otherwise the server kicks players of flying mods (jetpacks etc.)
         v.push(("allow-flight".into(), "true".into()));
     }
     write_properties(dir, &v)
 }
 
-// ---------- моды ----------
+// ---------- mods ----------
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
