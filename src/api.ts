@@ -1,0 +1,175 @@
+// Типы и вызовы бэкенда (Rust, src-tauri/src/commands.rs).
+import { invoke } from "@tauri-apps/api/core";
+
+export type Loader = "vanilla" | "fabric" | "forge" | "neoforge" | "quilt";
+export type Status = "stopped" | "starting" | "running" | "stopping";
+
+export interface ServerInfo {
+  id: string;
+  path: string;
+  name: string;
+  mcVersion: string;
+  loader: Loader;
+  loaderVersion?: string | null;
+  memoryMb: number;
+  javaPath?: string | null;
+  javaMajor?: number | null;
+  jvmArgs: string;
+  installed: boolean;
+  installError?: string | null;
+  source?: string | null;
+  icon: string;
+  created: number;
+  status: Status;
+  players: string[];
+  /** Строка лога с ошибкой, из-за которой запуск, похоже, сорвался. */
+  problem?: string | null;
+  installing: boolean;
+  eula: boolean;
+  port: number;
+  address?: string | null;
+}
+
+export interface ModEntry {
+  file: string;
+  name: string;
+  version?: string | null;
+  enabled: boolean;
+  size: number;
+}
+
+export interface McVersion {
+  id: string;
+  kind: string;
+}
+
+export interface LoaderVersions {
+  versions: string[];
+  recommended?: string | null;
+}
+
+export interface Settings {
+  serversDir?: string | null;
+  prismPath?: string | null;
+  advancedMode: boolean;
+}
+
+export interface SettingsView extends Settings {
+  effectiveServersDir: string;
+  prismFound?: string | null;
+  prismDetectedBy?: string | null;
+}
+
+export interface JavaRuntime {
+  path: string;
+  major: number;
+  version: string;
+  source: string;
+  vm: "hotspot" | "openj9" | string;
+}
+
+export interface InstanceInfo {
+  id: string;
+  name: string;
+  mcVersion?: string | null;
+  loader?: Loader | null;
+  loaderVersion?: string | null;
+  modCount: number;
+  packType?: string | null;
+  maxMem?: number | null;
+}
+
+export interface ImportMod {
+  file: string;
+  name: string;
+  side: "client" | "server" | "both" | "maybe_client" | "unknown";
+  certain: boolean;
+  reason: string;
+  include: boolean;
+}
+
+export interface Analysis {
+  instance: InstanceInfo;
+  mods: ImportMod[];
+  folders: { name: string; include: boolean }[];
+  worlds: string[];
+  modrinthOk: boolean;
+  suggestedMemory: number;
+}
+
+export interface ImportRequest {
+  instance: string;
+  name: string;
+  includeMods: string[];
+  folders: string[];
+  world?: string | null;
+  memoryMb: number;
+}
+
+export interface CreateRequest {
+  name: string;
+  mcVersion: string;
+  loader: Loader;
+  loaderVersion?: string | null;
+  memoryMb?: number | null;
+  icon?: string | null;
+}
+
+export interface ServerPatch {
+  name?: string;
+  memoryMb?: number;
+  javaPath?: string;
+  jvmArgs?: string;
+  icon?: string;
+}
+
+export const api = {
+  listServers: () => invoke<ServerInfo[]>("list_servers"),
+  getServer: (id: string) => invoke<ServerInfo>("get_server", { id }),
+  createServer: (req: CreateRequest) => invoke<ServerInfo>("create_server", { req }),
+  reinstallServer: (id: string) => invoke<void>("reinstall_server", { id }),
+  updateServer: (id: string, patch: ServerPatch) => invoke<ServerInfo>("update_server", { id, patch }),
+  deleteServer: (id: string) => invoke<void>("delete_server", { id }),
+  startServer: (id: string) => invoke<void>("start_server", { id }),
+  stopServer: (id: string) => invoke<void>("stop_server", { id }),
+  killServer: (id: string) => invoke<void>("kill_server", { id }),
+  sendCommand: (id: string, command: string) => invoke<void>("send_command", { id, command }),
+  getLog: (id: string) => invoke<string[]>("get_log", { id }),
+  acceptEula: (id: string) => invoke<void>("accept_eula", { id }),
+  stopAllAndExit: () => invoke<void>("stop_all_and_exit"),
+  getProperties: (id: string) => invoke<[string, string][]>("get_properties", { id }),
+  setProperties: (id: string, values: [string, string][]) => invoke<void>("set_properties", { id, values }),
+  listMods: (id: string) => invoke<ModEntry[]>("list_mods", { id }),
+  setModEnabled: (id: string, file: string, enabled: boolean) =>
+    invoke<string>("set_mod_enabled", { id, file, enabled }),
+  deleteMod: (id: string, file: string) => invoke<void>("delete_mod", { id, file }),
+  addMods: (id: string, files: string[]) => invoke<number>("add_mods", { id, files }),
+  mcVersions: (snapshots: boolean) => invoke<McVersion[]>("mc_versions", { snapshots }),
+  loaderVersions: (loader: Loader, mc: string) => invoke<LoaderVersions>("loader_versions", { loader, mc }),
+  getSettings: () => invoke<SettingsView>("get_settings"),
+  saveSettings: (settings: Settings) => invoke<SettingsView>("save_settings", { settings }),
+  listJava: () => invoke<JavaRuntime[]>("list_java"),
+  prismInstances: () => invoke<InstanceInfo[]>("prism_instances"),
+  prismAnalyze: (instance: string) => invoke<Analysis>("prism_analyze", { instance }),
+  prismImport: (req: ImportRequest) => invoke<ServerInfo>("prism_import", { req }),
+  openServerFolder: (id: string) => invoke<void>("open_server_folder", { id }),
+  openPath: (path: string) => invoke<void>("open_path", { path }),
+  openUrl: (url: string) => invoke<void>("open_url", { url }),
+};
+
+export const LOADER_TITLE: Record<Loader, string> = {
+  vanilla: "Vanilla",
+  fabric: "Fabric",
+  forge: "Forge",
+  neoforge: "NeoForge",
+  quilt: "Quilt",
+};
+
+export function describe(s: { mcVersion?: string | null; loader?: Loader | null; loaderVersion?: string | null }) {
+  const l = s.loader && s.loader !== "vanilla" ? ` · ${LOADER_TITLE[s.loader]}${s.loaderVersion ? " " + s.loaderVersion : ""}` : "";
+  return `Minecraft ${s.mcVersion ?? "?"}${l}`;
+}
+
+export function errText(e: unknown): string {
+  return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);
+}

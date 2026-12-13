@@ -1,0 +1,37 @@
+# MC Server Launcher
+
+Локальный лаунчер серверов Minecraft в духе Prism Launcher: список серверов, моды и настройки,
+одинаковый запуск для любой версии и загрузчика, создание сервера из инстанса Prism.
+
+Стек: [Tauri 2](https://tauri.app) — логика на Rust (`src-tauri/`), интерфейс на React + TypeScript (`src/`).
+
+## Запуск для разработки
+
+Нужны Rust (rustup), Node.js и на Windows — Visual Studio с компонентом «Разработка классических приложений на C++».
+
+```
+npm install
+npm run tauri dev
+```
+
+Сборка установщика: `npm run tauri build` (результат в `src-tauri/target/release/bundle/`).
+
+Тесты бэкенда: `cd src-tauri && cargo test`.
+Проверка анализа модов на настоящем Prism (только чтение):
+`MCSRV_PRISM=D:/Games/PrismLauncher cargo test real_prism -- --ignored --nocapture`.
+
+## Как устроено
+
+| Файл | Что делает |
+|---|---|
+| `src-tauri/src/servers.rs` | Серверы на диске: `<папка>/<id>/mcsrv.json` + `<id>/server/`, `server.properties`, моды, EULA |
+| `src-tauri/src/loaders.rs` | Версии и установка Vanilla / Fabric / Forge / NeoForge / Quilt; `detect_launch` — единый запуск (разбирает `run.bat`/`run.sh` Forge, иначе `-jar`) |
+| `src-tauri/src/java.rs` | Поиск Java (Prism, своя папка, JAVA_HOME), выбор по версии из манифеста Mojang, скачивание Temurin |
+| `src-tauri/src/prism.rs` | Поиск Prism (вручную / портативный / стандартные места), инстансы, анализ модов (метаданные Prism → Modrinth по sha1 → `fabric.mod.json`/`mods.toml` → список известных), копирование |
+| `src-tauri/src/runner.rs` | Процесс сервера: консоль, статус «готов», игроки, остановка командой `stop` |
+| `src-tauri/src/install.rs` | Фоновая установка с событиями прогресса |
+| `src-tauri/src/commands.rs` | Команды для интерфейса |
+| `src/components/*` | Экраны: список, страница сервера (Главное / Консоль / Моды / Расширенные), диалоги |
+
+Настройки лаунчера: `settings.json` в папке конфигурации приложения (Windows: `%APPDATA%\dev.mcsrv.launcher`).
+Удаление сервера и модов — в корзину.

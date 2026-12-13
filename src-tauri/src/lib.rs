@@ -1,0 +1,121 @@
+//! MC Server Launcher — локальный лаунчер серверов Minecraft (в духе Prism Launcher).
+
+mod commands;
+mod error;
+mod install;
+mod java;
+mod loaders;
+mod modmeta;
+mod mojang;
+mod prism;
+mod runner;
+mod servers;
+mod settings;
+mod util;
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::{Emitter, Manager};
+
+pub struct AppState {
+    pub config_dir: PathBuf,
+    pub data_dir: PathBuf,
+    pub settings: Mutex<settings::Settings>,
+    pub http: reqwest::Client,
+    pub runner: runner::Runner,
+    /// Серверы, которые сейчас устанавливаются.
+    pub installing: Mutex<HashSet<String>>,
+    pub manifest: tokio::sync::Mutex<Option<mojang::Manifest>>,
+}
+
+impl AppState {
+    pub fn settings_path(&self) -> PathBuf {
+        self.config_dir.join("settings.json")
+    }
+
+    pub fn servers_dir(&self) -> PathBuf {
+        settings::servers_dir(&self.settings.lock().unwrap())
+    }
+
+    pub fn prism_root(&self) -> Option<PathBuf> {
+        let manual = self.settings.lock().unwrap().prism_path.clone();
+        prism::detect(manual.as_deref()).map(|(p, _)| p)
+    }
+
+    /// Папка для Java, скачанных лаунчером.
+    pub fn java_dir(&self) -> PathBuf {
+        self.data_dir.join("java")
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let config_dir = app.path().app_config_dir()?;
+            let data_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&config_dir)?;
+            std::fs::create_dir_all(&data_dir)?;
+            let settings = settings::Settings::load(&config_dir.join("settings.json"));
+            let http = reqwest::Client::builder()
+                .user_agent(concat!("mcsrv-launcher/", env!("CARGO_PKG_VERSION")))
+                .build()?;
+            app.manage(AppState {
+                config_dir,
+                data_dir,
+                settings: Mutex::new(settings),
+                http,
+                runner: runner::Runner::default(),
+                installing: Mutex::new(HashSet::new()),
+                manifest: tokio::sync::Mutex::new(None),
+            });
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Не закрываться молча, пока работают серверы: спросить в интерфейсе.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<AppState>();
+                if state.runner.any_running() {
+                    api.prevent_close();
+                    let _ = window.emit("confirm-exit", ());
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::list_servers,
+            commands::get_server,
+            commands::create_server,
+            commands::reinstall_server,
+            commands::update_server,
+            commands::delete_server,
+            commands::start_server,
+            commands::stop_server,
+            commands::kill_server,
+            commands::send_command,
+            commands::get_log,
+            commands::accept_eula,
+            commands::stop_all_and_exit,
+            commands::get_properties,
+            commands::set_properties,
+            commands::list_mods,
+            commands::set_mod_enabled,
+            commands::delete_mod,
+            commands::add_mods,
+            commands::mc_versions,
+            commands::loader_versions,
+            commands::get_settings,
+            commands::save_settings,
+            commands::list_java,
+            commands::prism_instances,
+            commands::prism_analyze,
+            commands::prism_import,
+            commands::open_server_folder,
+            commands::open_path,
+            commands::open_url,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
