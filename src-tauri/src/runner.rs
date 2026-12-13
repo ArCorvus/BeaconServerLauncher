@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader};
 use tokio::process::{ChildStdin, Command};
@@ -30,6 +30,11 @@ struct Proc {
     players: BTreeSet<String>,
     /// The server apparently broke during startup (line from the log).
     problem: Option<String>,
+    /// Plain-language explanation of the problem, when the cause is known.
+    hint: Option<String>,
+    /// The server thread has died; the process is being watched so it can be closed if it hangs.
+    crashed: bool,
+    last_line: Instant,
 }
 
 /// Current server state.
@@ -37,6 +42,7 @@ pub struct Snapshot {
     pub status: Status,
     pub players: Vec<String>,
     pub problem: Option<String>,
+    pub hint: Option<String>,
 }
 
 /// Log lines after which the server usually fails to start or hangs.
@@ -50,7 +56,24 @@ const FATAL_MARKERS: &[&str] = &[
     "Incompatible mods found",
     "Mod resolution failed",
     "OutOfMemoryError",
+    "FAILED TO BIND TO PORT",
 ];
+
+/// Lines (from the main or server thread) after which the server is dead for sure.
+/// Mods often leave non-daemon threads behind, so the java process may hang instead of exiting.
+const CRASH_MARKERS: &[&str] = &[
+    "Encountered an unexpected exception",
+    "This crash report has been saved to",
+    "Failed to start the minecraft server",
+];
+
+/// After a crash, close the process once it has been silent this long…
+const CRASH_SILENCE: Duration = Duration::from_secs(20);
+/// …or this long after the crash at the latest.
+const CRASH_MAX_WAIT: Duration = Duration::from_secs(180);
+
+const PORT_HINT: &str = "Порт сервера уже занят: скорее всего, запущен другой сервер Minecraft. \
+Остановите его или поменяйте порт этого сервера (Расширенные → server-port).";
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -60,6 +83,7 @@ pub struct StatusEvent {
     pub players: Vec<String>,
     pub exit_code: Option<i32>,
     pub problem: Option<String>,
+    pub hint: Option<String>,
 }
 
 #[derive(Serialize, Clone)]
@@ -111,8 +135,9 @@ impl Runner {
                 status: p.status,
                 players: p.players.iter().cloned().collect(),
                 problem: p.problem.clone(),
+                hint: p.hint.clone(),
             },
-            None => Snapshot { status: Status::Stopped, players: vec![], problem: None },
+            None => Snapshot { status: Status::Stopped, players: vec![], problem: None, hint: None },
         }
     }
 
@@ -122,6 +147,10 @@ impl Runner {
 
     pub fn is_running(&self, id: &str) -> bool {
         self.procs.lock().unwrap().contains_key(id)
+    }
+
+    pub fn running_ids(&self) -> Vec<String> {
+        self.procs.lock().unwrap().keys().cloned().collect()
     }
 
     fn emit_status(&self, app: &AppHandle, id: &str) {
@@ -134,6 +163,7 @@ impl Runner {
                 players: s.players,
                 exit_code: None,
                 problem: s.problem,
+                hint: s.hint,
             },
         );
     }
@@ -183,6 +213,9 @@ impl Runner {
                 kill: Some(kill_tx),
                 players: BTreeSet::new(),
                 problem: None,
+                hint: None,
+                crashed: false,
+                last_line: Instant::now(),
             },
         );
         self.emit_status(&app, &id);
@@ -203,7 +236,9 @@ impl Runner {
                 }
             };
             let code = status.and_then(|s| s.code());
-            me.procs.lock().unwrap().remove(&id);
+            // Keep the reason of a failed start in the final event so the UI can explain it.
+            let last = me.procs.lock().unwrap().remove(&id);
+            let (problem, hint) = last.map(|p| (p.problem, p.hint)).unwrap_or_default();
             me.log(
                 &app,
                 &id,
@@ -214,7 +249,7 @@ impl Runner {
             );
             let _ = app.emit(
                 "server-status",
-                StatusEvent { id, status: Status::Stopped, players: vec![], exit_code: code, problem: None },
+                StatusEvent { id, status: Status::Stopped, players: vec![], exit_code: code, problem, hint },
             );
         });
         Ok(())
@@ -244,7 +279,16 @@ impl Runner {
     fn on_line(&self, app: &AppHandle, id: &str, line: &str) {
         let msg = line.rsplit_once("]: ").map(|(_, m)| m).unwrap_or(line).trim();
         let mut changed = false;
+        let mut crashed = None;
         if let Some(p) = self.procs.lock().unwrap().get_mut(id) {
+            p.last_line = Instant::now();
+            if !p.crashed
+                && (line.contains("Server thread/") || line.contains("main/"))
+                && CRASH_MARKERS.iter().any(|m| line.contains(m))
+            {
+                p.crashed = true;
+                crashed = Some(p.generation);
+            }
             if p.status == Status::Starting && msg.starts_with("Done (") {
                 p.status = Status::Running;
                 changed = true;
@@ -257,12 +301,38 @@ impl Runner {
                 && FATAL_MARKERS.iter().any(|m| line.contains(m))
             {
                 p.problem = Some(line.trim().to_string());
+                if line.contains("FAILED TO BIND TO PORT") {
+                    p.hint = Some(PORT_HINT.to_string());
+                }
                 changed = true;
             }
         }
         if changed {
             self.emit_status(app, id);
         }
+        if let Some(generation) = crashed {
+            self.watch_crashed(app.clone(), id.to_string(), generation);
+        }
+    }
+
+    /// The server has crashed: wait for the process to exit by itself, close it if it hangs.
+    fn watch_crashed(&self, app: AppHandle, id: String, generation: u64) {
+        let me = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let since = Instant::now();
+            loop {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                let silent = match me.procs.lock().unwrap().get(&id) {
+                    Some(p) if p.generation == generation => p.last_line.elapsed(),
+                    _ => return,
+                };
+                if silent >= CRASH_SILENCE || since.elapsed() >= CRASH_MAX_WAIT {
+                    break;
+                }
+            }
+            me.log(&app, &id, "[Лаунчер] Сервер упал, но процесс Java не завершился сам — закрываю его.");
+            me.kill(&id);
+        });
     }
 
     pub async fn send(&self, id: &str, command: &str) -> Result<()> {

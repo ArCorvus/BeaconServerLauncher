@@ -10,7 +10,7 @@ import { SettingsDialog } from "./components/SettingsDialog";
 import { Modal } from "./components/ui";
 import "./App.css";
 
-type Dialog = null | "create" | "import" | "serverImport" | "settings" | "eula" | "exit" | "delete";
+type Dialog = null | "create" | "import" | "serverImport" | "settings" | "eula" | "exit" | "delete" | "port";
 
 interface LogEvent {
   id: string;
@@ -22,6 +22,15 @@ interface StatusEvent {
   players: string[];
   exitCode?: number | null;
   problem?: string | null;
+  hint?: string | null;
+}
+/** Parsed PORT_BUSY error of start_server. */
+interface PortBusy {
+  port: number;
+  /** A free port to switch to, 0 if none was found. */
+  suggest: number;
+  /** Name of the launcher server holding the port, empty for another program. */
+  owner: string;
 }
 interface InstallEvent {
   id: string;
@@ -35,6 +44,7 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [settings, setSettings] = useState<SettingsView | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [portBusy, setPortBusy] = useState<PortBusy | null>(null);
   const [progress, setProgress] = useState<Record<string, string>>({});
   const [toast, setToast] = useState("");
   const [exiting, setExiting] = useState(false);
@@ -91,11 +101,11 @@ export default function App() {
       listen<StatusEvent>("server-status", (e) => {
         const p = e.payload;
         setServers((list) =>
-          list.map((s) => (s.id === p.id ? { ...s, status: p.status, players: p.players, problem: p.problem } : s)),
+          list.map((s) => (s.id === p.id ? { ...s, status: p.status, players: p.players, problem: p.problem, hint: p.hint } : s)),
         );
         if (p.status === "running") refreshOne(p.id); // refresh address/port
-        if (p.status === "stopped" && p.exitCode && p.exitCode !== 0) {
-          setToast("Сервер завершился с ошибкой. Посмотрите вкладку «Консоль».");
+        if (p.status === "stopped" && ((p.exitCode && p.exitCode !== 0) || p.problem)) {
+          setToast(p.hint ?? "Сервер завершился с ошибкой. Посмотрите вкладку «Консоль».");
         }
       }),
       listen<InstallEvent>("install-progress", (e) => {
@@ -136,8 +146,12 @@ export default function App() {
       await api.startServer(s.id);
     } catch (e) {
       const msg = errText(e);
+      const busy = msg.match(/PORT_BUSY:(\d+):(\d+):(.*)/s);
       if (msg.includes("EULA_REQUIRED")) setDialog("eula");
-      else setToast(msg);
+      else if (busy) {
+        setPortBusy({ port: Number(busy[1]), suggest: Number(busy[2]), owner: busy[3].trim() });
+        setDialog("port");
+      } else setToast(msg);
     }
   };
 
@@ -257,6 +271,57 @@ export default function App() {
           }}
         />
       )}
+      {dialog === "port" && server && portBusy && (
+        <Modal
+          title="Порт занят"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button onClick={() => setDialog(null)}>Отмена</button>
+              {portBusy.suggest > 0 && (
+                <button
+                  className="primary"
+                  onClick={async () => {
+                    setDialog(null);
+                    try {
+                      await api.setProperties(server.id, [["server-port", String(portBusy.suggest)]]);
+                    } catch (e) {
+                      setToast(errText(e));
+                      return;
+                    }
+                    refreshOne(server.id);
+                    start(server);
+                  }}
+                >
+                  Запустить на порту {portBusy.suggest}
+                </button>
+              )}
+            </>
+          }
+        >
+          <p>
+            Сервер «{server.name}» не может запуститься: порт <b>{portBusy.port}</b> уже занят{" "}
+            {portBusy.owner ? (
+              <>
+                сервером <b>«{portBusy.owner}»</b>.
+              </>
+            ) : (
+              <>другой программой — например, другим сервером Minecraft или игрой, открытой для сети.</>
+            )}
+          </p>
+          <p>
+            {portBusy.owner ? "Остановите тот сервер и запустите этот снова" : "Закройте ту программу и запустите сервер снова"}
+            {portBusy.suggest > 0 && (
+              <>
+                {" "}
+                — или запустите этот сервер на порту <b>{portBusy.suggest}</b>. Тогда при подключении к нему к адресу
+                нужно дописать <b>:{portBusy.suggest}</b>.
+              </>
+            )}
+          </p>
+        </Modal>
+      )}
+
       {dialog === "eula" && server && (
         <Modal
           title="Лицензия Minecraft"

@@ -26,6 +26,8 @@ export interface ServerInfo {
   players: string[];
   /** Log line with the error that apparently broke the startup. */
   problem?: string | null;
+  /** Plain-language explanation of the problem, when the cause is known. */
+  hint?: string | null;
   installing: boolean;
   eula: boolean;
   port: number;

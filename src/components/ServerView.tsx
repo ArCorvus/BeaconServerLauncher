@@ -147,10 +147,14 @@ function StartProblem({ server: s, lastLogAt }: { server: ServerInfo; lastLogAt?
         <b>{s.problem ? "При запуске произошла ошибка — сервер, похоже, не запустится." : `Сервер уже ${Math.floor(silent / 60)} мин. ничего не пишет — возможно, он завис.`}</b>
       </div>
       {s.problem && <div className="problem-line">{s.problem}</div>}
-      <div className="muted small">
-        Обычно так бывает из-за несовместимого мода. Посмотрите вкладку «Консоль», попробуйте выключить недавно
-        добавленные моды и запустить снова.
-      </div>
+      {s.hint ? (
+        <div>{s.hint}</div>
+      ) : (
+        <div className="muted small">
+          Обычно так бывает из-за несовместимого мода. Посмотрите вкладку «Консоль», попробуйте выключить недавно
+          добавленные моды и запустить снова.
+        </div>
+      )}
       <div className="row">
         <button onClick={() => api.stopServer(s.id)}>■ Остановить</button>
         <ForceStopButton server={s} big />

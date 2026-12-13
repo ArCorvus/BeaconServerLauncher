@@ -27,6 +27,8 @@ pub struct ServerInfo {
     pub players: Vec<String>,
     /// Log line with the error that apparently broke the startup.
     pub problem: Option<String>,
+    /// Plain-language explanation of the problem, when the cause is known.
+    pub hint: Option<String>,
     pub installing: bool,
     pub eula: bool,
     pub port: u16,
@@ -37,9 +39,7 @@ fn server_info(st: &AppState, base: &Path, id: &str, ip: Option<&str>) -> anyhow
     let config = servers::load(base, id)?;
     let dir = servers::server_path(base, id);
     let snap = st.runner.status(id);
-    let port = servers::get_property(&dir, "server-port")
-        .and_then(|p| p.trim().parse().ok())
-        .unwrap_or(25565);
+    let port = port_of(&dir);
     Ok(ServerInfo {
         id: id.to_string(),
         path: dir.to_string_lossy().to_string(),
@@ -47,6 +47,7 @@ fn server_info(st: &AppState, base: &Path, id: &str, ip: Option<&str>) -> anyhow
         status: snap.status,
         players: snap.players,
         problem: snap.problem,
+        hint: snap.hint,
         installing: st.installing.lock().unwrap().contains(id),
         eula: servers::eula_accepted(&dir),
         port,
@@ -198,6 +199,7 @@ pub async fn start_server(app: AppHandle, state: State<'_, AppState>, id: String
             java::ensure(&state, major, &Progress::new(app.clone(), id.clone())).await?
         }
     };
+    check_port(&state, &base, &id, &dir)?;
     let launch = loaders::detect_launch(&dir)?;
     let mut args = vec![
         format!("-Xmx{}M", cfg.memory_mb),
@@ -213,6 +215,40 @@ pub async fn start_server(app: AppHandle, state: State<'_, AppState>, id: String
     args.push("nogui".into());
     state.runner.start(app, id, java, args, dir)?;
     Ok(())
+}
+
+fn port_of(dir: &Path) -> u16 {
+    servers::get_property(dir, "server-port")
+        .and_then(|p| p.trim().parse().ok())
+        .unwrap_or(25565)
+}
+
+/// Refuse to start when the server's port is taken, since Minecraft would crash on it.
+/// The error is "PORT_BUSY:<port>:<suggested free port>:<name of the launcher server holding it, or empty>";
+/// the UI turns it into a dialog that offers to switch the port.
+fn check_port(st: &AppState, base: &Path, id: &str, dir: &Path) -> anyhow::Result<()> {
+    let port = port_of(dir);
+    let owner = st
+        .runner
+        .running_ids()
+        .into_iter()
+        .filter(|other| other != id)
+        .find(|other| port_of(&servers::server_path(base, other)) == port)
+        .map(|other| servers::load(base, &other).map(|c| c.name).unwrap_or(other));
+    if owner.is_none() && !crate::util::port_busy(port) {
+        return Ok(());
+    }
+    // Suggest a port that no other launcher server is configured with and that is free right now.
+    let configured: Vec<u16> = servers::list_ids(base)
+        .iter()
+        .filter(|other| *other != id)
+        .map(|other| port_of(&servers::server_path(base, other)))
+        .collect();
+    let suggest = (1..=100u16)
+        .filter_map(|d| port.checked_add(d))
+        .find(|p| !configured.contains(p) && !crate::util::port_busy(*p))
+        .unwrap_or(0);
+    Err(anyhow!("PORT_BUSY:{port}:{suggest}:{}", owner.unwrap_or_default()))
 }
 
 #[tauri::command]

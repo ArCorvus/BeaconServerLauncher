@@ -189,9 +189,31 @@ pub fn java_exe_name() -> &'static str {
     }
 }
 
+/// Whether some program is already listening on this TCP port.
+/// Checks the IPv4 and IPv6 wildcard addresses, as a Minecraft server binds to "*".
+pub fn port_busy(port: u16) -> bool {
+    use std::io::ErrorKind;
+    use std::net::{Ipv4Addr, Ipv6Addr, TcpListener};
+    let taken = |r: std::io::Result<TcpListener>| {
+        matches!(r, Err(e) if matches!(e.kind(), ErrorKind::AddrInUse | ErrorKind::PermissionDenied))
+    };
+    taken(TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))) || taken(TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn busy_port() {
+        let l = std::net::TcpListener::bind(("0.0.0.0", 0)).unwrap();
+        let port = l.local_addr().unwrap().port();
+        assert!(port_busy(port));
+        drop(l);
+        assert!(!port_busy(port));
+        let l6 = std::net::TcpListener::bind(("::", 0)).unwrap();
+        assert!(port_busy(l6.local_addr().unwrap().port()));
+    }
 
     #[test]
     fn versions() {
