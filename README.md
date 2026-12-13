@@ -16,6 +16,11 @@ npm run tauri dev
 
 Сборка установщика: `npm run tauri build` (результат в `src-tauri/target/release/bundle/`).
 
+Портативная версия: положите `src-tauri/target/release/mcsrv.exe` в отдельную папку и создайте рядом пустой файл `portable.txt`.
+Тогда настройки, скачанная Java и данные WebView хранятся в `data\\` рядом с программой, серверы по умолчанию — в `servers\\`,
+а пути внутри этой папки (и соседние папки, например портативный Prism рядом) сохраняются относительными —
+папку можно переносить на другой компьютер или флешку. Нужен WebView2 (в Windows 11 есть, в Windows 10 обычно тоже).
+
 Тесты бэкенда: `cd src-tauri && cargo test`.
 Проверка анализа модов на настоящем Prism (только чтение):
 `MCSRV_PRISM=D:/Games/PrismLauncher cargo test real_prism -- --ignored --nocapture`.
@@ -35,5 +40,5 @@ npm run tauri dev
 | `src/locales/*.json` | Переводы интерфейса и сообщений бэкенда (en, cs, de, es, fr, it, pl, ru, sk, uk, zh). Новый язык — новый файл `<код>.json` с теми же ключами, что в `en.json`; его подхватывают и интерфейс, и `build.rs`. Тест `locales_complete` проверяет, что ключи и подстановки совпадают |
 | `src/components/*` | Экраны: список, страница сервера (Главное / Консоль / Моды / Расширенные), диалоги |
 
-Настройки лаунчера: `settings.json` в папке конфигурации приложения (Windows: `%APPDATA%\dev.mcsrv.launcher`).
+Настройки лаунчера: `settings.json` в папке конфигурации приложения (Windows: `%APPDATA%\dev.mcsrv.launcher`), в портативном режиме — в `data\` рядом с программой.
 Удаление сервера и модов — в корзину.

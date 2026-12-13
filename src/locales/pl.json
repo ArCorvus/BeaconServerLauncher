@@ -258,6 +258,7 @@
   "settings.mode": "Tryb",
   "settings.advanced": "Ustawienia zaawansowane",
   "settings.openConsole": "Przełączaj na konsolę przy uruchamianiu serwera",
+  "settings.portable": "Tryb przenośny: ustawienia, Java i serwery są trzymane w {path}",
   "settings.serversDir": "Folder serwerów",
   "settings.serversDirHint": "Obecnie: {path}. Istniejące serwery nie są przenoszone przy zmianie folderu.",
   "settings.prismFound": "Znaleziono: {path} ({how})",

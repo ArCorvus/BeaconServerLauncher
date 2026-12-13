@@ -258,6 +258,7 @@
   "settings.mode": "Modo",
   "settings.advanced": "Ajustes avanzados",
   "settings.openConsole": "Cambiar a la consola al iniciar un servidor",
+  "settings.portable": "Modo portátil: los ajustes, Java y los servidores se guardan en {path}",
   "settings.serversDir": "Carpeta de servidores",
   "settings.serversDirHint": "Ahora: {path}. Los servidores ya creados no se mueven al cambiar la carpeta.",
   "settings.prismFound": "Encontrado: {path} ({how})",

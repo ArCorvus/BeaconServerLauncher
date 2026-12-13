@@ -258,6 +258,7 @@
   "settings.mode": "Режим",
   "settings.advanced": "Розширені налаштування",
   "settings.openConsole": "Перемикатися на консоль під час запуску сервера",
+  "settings.portable": "Портативний режим: налаштування, Java і сервери зберігаються в {path}",
   "settings.serversDir": "Тека із серверами",
   "settings.serversDirHint": "Зараз: {path}. Уже створені сервери під час зміни теки не переносяться.",
   "settings.prismFound": "Знайдено: {path} ({how})",

@@ -258,6 +258,7 @@
   "settings.mode": "Modalità",
   "settings.advanced": "Impostazioni avanzate",
   "settings.openConsole": "Passa alla console all'avvio di un server",
+  "settings.portable": "Modalità portatile: impostazioni, Java e server sono salvati in {path}",
   "settings.serversDir": "Cartella dei server",
   "settings.serversDirHint": "Ora: {path}. I server già creati non vengono spostati se cambi cartella.",
   "settings.prismFound": "Trovato: {path} ({how})",

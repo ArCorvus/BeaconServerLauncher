@@ -75,6 +75,8 @@ export interface SettingsView extends Settings {
   effectiveServersDir: string;
   prismFound?: string | null;
   prismDetectedBy?: string | null;
+  /** Set in portable mode: the folder that holds settings, Java and servers. */
+  portableDir?: string | null;
 }
 
 export interface JavaRuntime {

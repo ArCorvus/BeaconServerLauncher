@@ -258,6 +258,7 @@
   "settings.mode": "模式",
   "settings.advanced": "高级设置",
   "settings.openConsole": "启动服务器时切换到控制台",
+  "settings.portable": "便携模式：设置、Java 和服务器都保存在 {path}",
   "settings.serversDir": "服务器文件夹",
   "settings.serversDirHint": "当前：{path}。更换文件夹时，已有的服务器不会被移动。",
   "settings.prismFound": "已找到：{path}（{how}）",

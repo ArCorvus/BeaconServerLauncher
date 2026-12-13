@@ -258,6 +258,7 @@
   "settings.mode": "Režim",
   "settings.advanced": "Pokročilé nastavenia",
   "settings.openConsole": "Pri spustení servera prepnúť na konzolu",
+  "settings.portable": "Prenosný režim: nastavenia, Java a servery sú uložené v {path}",
   "settings.serversDir": "Priečinok so servermi",
   "settings.serversDirHint": "Teraz: {path}. Existujúce servery sa pri zmene priečinka nepresúvajú.",
   "settings.prismFound": "Nájdené: {path} ({how})",

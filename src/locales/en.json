@@ -258,6 +258,7 @@
   "settings.mode": "Mode",
   "settings.advanced": "Advanced settings",
   "settings.openConsole": "Switch to the console when a server starts",
+  "settings.portable": "Portable mode: settings, Java and servers are kept in {path}",
   "settings.serversDir": "Servers folder",
   "settings.serversDirHint": "Now: {path}. Existing servers are not moved when the folder changes.",
   "settings.prismFound": "Found: {path} ({how})",

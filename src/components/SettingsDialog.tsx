@@ -67,7 +67,10 @@ export function SettingsDialog(props: { onClose: () => void; onSaved: (s: Settin
               ))}
             </select>
           </Field>
-          <Field label={t("settings.mode")}>
+          <Field
+            label={t("settings.mode")}
+            hint={s.portableDir ? t("settings.portable", { path: s.portableDir }) : undefined}
+          >
             <div className="toggles">
               <Toggle
                 checked={s.advancedMode}

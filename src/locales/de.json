@@ -258,6 +258,7 @@
   "settings.mode": "Modus",
   "settings.advanced": "Erweiterte Einstellungen",
   "settings.openConsole": "Beim Serverstart zur Konsole wechseln",
+  "settings.portable": "Portabler Modus: Einstellungen, Java und Server liegen in {path}",
   "settings.serversDir": "Serverordner",
   "settings.serversDirHint": "Aktuell: {path}. Bestehende Server werden beim Wechsel des Ordners nicht verschoben.",
   "settings.prismFound": "Gefunden: {path} ({how})",

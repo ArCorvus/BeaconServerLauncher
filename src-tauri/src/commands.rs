@@ -405,15 +405,18 @@ pub struct SettingsView {
     pub effective_servers_dir: String,
     pub prism_found: Option<String>,
     pub prism_detected_by: Option<String>,
+    /// Set in portable mode: the folder that holds everything.
+    pub portable_dir: Option<String>,
 }
 
 fn settings_view(state: &AppState) -> SettingsView {
     let s = state.settings.lock().unwrap().clone();
-    let found = prism::detect(s.prism_path.as_deref());
+    let found = prism::detect(settings::prism_path(&s).as_deref());
     SettingsView {
         effective_servers_dir: settings::servers_dir(&s).to_string_lossy().to_string(),
         prism_found: found.as_ref().map(|(p, _)| p.to_string_lossy().to_string()),
         prism_detected_by: found.map(|(_, how)| how.to_string()),
+        portable_dir: settings::portable_root().map(|p| p.to_string_lossy().to_string()),
         settings: s,
     }
 }
@@ -425,6 +428,7 @@ pub fn get_settings(state: State<'_, AppState>) -> SettingsView {
 
 #[tauri::command]
 pub fn save_settings(state: State<'_, AppState>, settings: Settings) -> CmdResult<SettingsView> {
+    let settings = settings.for_storage();
     settings.save(&state.settings_path())?;
     crate::i18n::set_language(settings.language.as_deref());
     *state.settings.lock().unwrap() = settings;

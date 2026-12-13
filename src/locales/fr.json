@@ -258,6 +258,7 @@
   "settings.mode": "Mode",
   "settings.advanced": "Réglages avancés",
   "settings.openConsole": "Passer à la console au démarrage d'un serveur",
+  "settings.portable": "Mode portable : les paramètres, Java et les serveurs sont conservés dans {path}",
   "settings.serversDir": "Dossier des serveurs",
   "settings.serversDirHint": "Actuellement : {path}. Les serveurs existants ne sont pas déplacés si le dossier change.",
   "settings.prismFound": "Trouvé : {path} ({how})",

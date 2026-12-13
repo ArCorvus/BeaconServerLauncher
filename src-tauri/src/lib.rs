@@ -42,7 +42,7 @@ impl AppState {
     }
 
     pub fn prism_root(&self) -> Option<PathBuf> {
-        let manual = self.settings.lock().unwrap().prism_path.clone();
+        let manual = settings::prism_path(&self.settings.lock().unwrap());
         prism::detect(manual.as_deref()).map(|(p, _)| p)
     }
 
@@ -58,8 +58,12 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let config_dir = app.path().app_config_dir()?;
-            let data_dir = app.path().app_data_dir()?;
+            // Portable mode keeps everything in data\ next to the executable.
+            let portable_data = settings::portable_root().map(|root| root.join("data"));
+            let (config_dir, data_dir) = match &portable_data {
+                Some(dir) => (dir.clone(), dir.clone()),
+                None => (app.path().app_config_dir()?, app.path().app_data_dir()?),
+            };
             std::fs::create_dir_all(&config_dir)?;
             std::fs::create_dir_all(&data_dir)?;
             let settings = settings::Settings::load(&config_dir.join("settings.json"));
@@ -67,6 +71,20 @@ pub fn run() {
             let http = reqwest::Client::builder()
                 .user_agent(concat!("mcsrv-launcher/", env!("CARGO_PKG_VERSION")))
                 .build()?;
+            // The window is created here (not from tauri.conf.json) so that in portable
+            // mode the WebView keeps its own data next to the executable as well.
+            let window_config = app
+                .config()
+                .app
+                .windows
+                .first()
+                .cloned()
+                .ok_or_else(|| anyhow::anyhow!("no window in tauri.conf.json"))?;
+            let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), &window_config)?;
+            if let Some(dir) = &portable_data {
+                window = window.data_directory(dir.join("webview"));
+            }
+            window.build()?;
             app.manage(AppState {
                 config_dir,
                 data_dir,
