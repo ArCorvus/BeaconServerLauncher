@@ -34,6 +34,13 @@ export interface ServerInfo {
   address?: string | null;
 }
 
+export interface WorldInfo {
+  name: string;
+  current: boolean;
+  exists: boolean;
+  lastPlayed?: number | null;
+}
+
 export interface ModEntry {
   file: string;
   name: string;
@@ -171,6 +178,9 @@ export const api = {
   stopAllAndExit: () => invoke<void>("stop_all_and_exit"),
   getProperties: (id: string) => invoke<[string, string][]>("get_properties", { id }),
   setProperties: (id: string, values: [string, string][]) => invoke<void>("set_properties", { id, values }),
+  listWorlds: (id: string) => invoke<WorldInfo[]>("list_worlds", { id }),
+  selectWorld: (id: string, name: string, seed?: string) =>
+    invoke<string>("select_world", { id, name, seed: seed?.trim() ? seed : null }),
   listMods: (id: string) => invoke<ModEntry[]>("list_mods", { id }),
   setModEnabled: (id: string, file: string, enabled: boolean) =>
     invoke<string>("set_mod_enabled", { id, file, enabled }),

@@ -239,6 +239,105 @@ pub fn write_default_properties(dir: &Path, cfg: &ServerConfig) -> Result<()> {
     write_properties(dir, &v)
 }
 
+// ---------- worlds ----------
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct WorldInfo {
+    pub name: String,
+    /// The server loads this world on the next start (`level-name`).
+    pub current: bool,
+    /// The folder already holds a world; otherwise it is created on the first start.
+    pub exists: bool,
+    /// Unix seconds of the last save (level.dat modification time).
+    pub last_played: Option<u64>,
+}
+
+pub fn current_world(dir: &Path) -> String {
+    get_property(dir, "level-name")
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "world".into())
+}
+
+/// Worlds of a server: every top-level folder with a level.dat, plus the current one.
+pub fn list_worlds(dir: &Path) -> Vec<WorldInfo> {
+    let current = current_world(dir);
+    let mut out: Vec<WorldInfo> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .filter(|e| e.path().join("level.dat").is_file())
+                .map(|e| {
+                    let name = e.file_name().to_string_lossy().to_string();
+                    let last_played = std::fs::metadata(e.path().join("level.dat"))
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|d| d.as_secs());
+                    WorldInfo { current: name == current, name, exists: true, last_played }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if !out.iter().any(|w| w.current) {
+        out.push(WorldInfo { name: current, current: true, exists: false, last_played: None });
+    }
+    // Most recently played first; a world not created yet goes to the top.
+    out.sort_by(|a, b| b.last_played.unwrap_or(u64::MAX).cmp(&a.last_played.unwrap_or(u64::MAX)));
+    out
+}
+
+/// Folders of the server itself that can never be a world.
+const NOT_WORLDS: &[&str] = &[
+    "mods", "config", "defaultconfigs", "libraries", "logs", "crash-reports", "versions", "kubejs",
+    "scripts", "resourcepacks", "datapacks", "plugins", "backups", "journeymap", "local",
+];
+
+/// Check a world name typed by the user; returns the trimmed name.
+pub fn validate_world_name(name: &str) -> Result<String> {
+    let name = name.trim();
+    if name.is_empty() {
+        bail!("Введите название мира");
+    }
+    if name.chars().count() > 64 {
+        bail!("Слишком длинное название мира");
+    }
+    if name.starts_with('.') || name.ends_with('.') {
+        bail!("Название мира не может начинаться или заканчиваться точкой");
+    }
+    if let Some(c) = name.chars().find(|c| r#"/\:*?"<>|"#.contains(*c) || c.is_control()) {
+        bail!("В названии мира нельзя использовать символ «{c}»");
+    }
+    let upper = name.to_ascii_uppercase();
+    let stem = upper.split('.').next().unwrap_or("");
+    let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&stem)
+        || ((stem.starts_with("COM") || stem.starts_with("LPT")) && stem.len() == 4);
+    if reserved || NOT_WORLDS.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+        bail!("Это название занято — выберите другое");
+    }
+    Ok(name.to_string())
+}
+
+/// Make `name` the world loaded on the next start. A new world may get a seed;
+/// an existing world keeps its seed in level.dat, so `level-seed` is left alone.
+pub fn select_world(dir: &Path, name: &str, seed: Option<&str>) -> Result<String> {
+    let exists = dir.join(name.trim()).join("level.dat").is_file();
+    let name = validate_world_name(name)?;
+    let world_dir = dir.join(&name);
+    if !exists && world_dir.exists() {
+        let empty = std::fs::read_dir(&world_dir).map(|mut rd| rd.next().is_none()).unwrap_or(false);
+        if !empty {
+            bail!("Папка «{name}» уже есть, но в ней нет мира — выберите другое название");
+        }
+    }
+    let mut values = vec![("level-name".to_string(), name.clone())];
+    if !exists {
+        values.push(("level-seed".into(), seed.unwrap_or("").trim().to_string()));
+    }
+    write_properties(dir, &values)?;
+    Ok(name)
+}
+
 // ---------- mods ----------
 
 #[derive(Serialize, Clone)]
@@ -344,5 +443,29 @@ mod tests {
         assert_eq!(p[2], ("x".to_string(), "1".to_string()));
         let text = std::fs::read_to_string(dir.join("server.properties")).unwrap();
         assert!(text.starts_with("#Minecraft\n"));
+    }
+
+    #[test]
+    fn worlds() {
+        assert_eq!(validate_world_name("  Мир Пети ").unwrap(), "Мир Пети");
+        for bad in ["", "mods", "a/b", "a\\b", "..", ".hidden", "con", "COM1.txt"] {
+            assert!(validate_world_name(bad).is_err(), "{bad}");
+        }
+        let dir = std::env::temp_dir().join(format!("mcsrv-worlds-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("world")).unwrap();
+        std::fs::write(dir.join("world/level.dat"), b"x").unwrap();
+        std::fs::write(dir.join("server.properties"), "level-seed=42\n").unwrap();
+        let w = list_worlds(&dir);
+        assert_eq!(w.len(), 1);
+        assert!(w[0].current && w[0].exists);
+        select_world(&dir, "Новый", None).unwrap();
+        assert_eq!(current_world(&dir), "Новый");
+        assert_eq!(get_property(&dir, "level-seed").as_deref(), Some(""));
+        let w = list_worlds(&dir);
+        assert_eq!((w[0].name.as_str(), w[0].exists), ("Новый", false));
+        select_world(&dir, "world", Some("7")).unwrap();
+        assert_eq!(get_property(&dir, "level-seed").as_deref(), Some(""));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

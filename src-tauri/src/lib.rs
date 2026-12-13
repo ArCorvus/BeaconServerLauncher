@@ -101,6 +101,8 @@ pub fn run() {
             commands::stop_all_and_exit,
             commands::get_properties,
             commands::set_properties,
+            commands::list_worlds,
+            commands::select_world,
             commands::list_mods,
             commands::set_mod_enabled,
             commands::delete_mod,

@@ -318,6 +318,22 @@ pub fn set_properties(state: State<'_, AppState>, id: String, values: Vec<(Strin
     Ok(())
 }
 
+// ---------- worlds ----------
+
+#[tauri::command]
+pub fn list_worlds(state: State<'_, AppState>, id: String) -> Vec<servers::WorldInfo> {
+    servers::list_worlds(&servers::server_path(&state.servers_dir(), &id))
+}
+
+#[tauri::command]
+pub fn select_world(state: State<'_, AppState>, id: String, name: String, seed: Option<String>) -> CmdResult<String> {
+    if state.runner.is_running(&id) {
+        return Err(anyhow!("Сначала остановите сервер — мир меняется только у выключенного сервера").into());
+    }
+    let dir = servers::server_path(&state.servers_dir(), &id);
+    Ok(servers::select_world(&dir, &name, seed.as_deref())?)
+}
+
 // ---------- mods ----------
 
 #[tauri::command]

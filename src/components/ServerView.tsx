@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, describe, errText, JavaRuntime, ModEntry, ServerInfo } from "../api";
 import { BlockIcon, ICON_KEYS } from "./BlockIcon";
 import { Field, MemorySlider, Spinner, Toggle } from "./ui";
+import { WorldPicker } from "./WorldPicker";
 
 type Tab = "main" | "console" | "mods" | "advanced";
 
@@ -254,6 +255,7 @@ function MainTab({ server: s, onChanged }: { server: ServerInfo; onChanged: (s?:
 
   return (
     <div className="settings-form">
+      <WorldPicker server={s} />
       <div className="form-grid">
         <Field label="Название">
           <input value={name} onChange={(e) => { setName(e.target.value); setSaved(false); }} />
