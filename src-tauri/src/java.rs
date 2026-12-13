@@ -168,14 +168,14 @@ pub async fn ensure(st: &AppState, required: u32, p: &Progress) -> Result<PathBu
             return Ok(PathBuf::from(&j.path));
         }
         // Only OpenJ9 is available: downloading a regular (HotSpot) Java is safer.
-        p.log(format!("Java {} есть только на OpenJ9 ({}), скачиваю обычную", j.major, j.path));
+        p.log(t!("java.onlyOpenJ9", major = j.major, path = j.path));
     }
     let major = if required == 16 { 17 } else { required };
     match download_temurin(st, major, p).await {
         Ok(path) => Ok(path),
         Err(e) => match found {
             Some(j) => {
-                p.log(format!("Не удалось скачать Java ({e:#}), использую {}", j.path));
+                p.log(t!("java.downloadFailedUsing", error = format!("{e:#}"), path = j.path));
                 Ok(PathBuf::from(j.path))
             }
             None => Err(e),
@@ -204,11 +204,11 @@ async fn download_temurin(st: &AppState, major: u32, p: &Progress) -> Result<Pat
     let archive = java_dir.join(format!("temurin-{major}.{ext}"));
     let target = java_dir.join(format!("temurin-{major}"));
     let tmp = java_dir.join(format!("temurin-{major}.tmp"));
-    p.msg(format!("Скачиваю Java {major} (Eclipse Temurin)…"));
+    p.msg(t!("java.downloading", major = major));
     util::download(&st.http, &url, &archive, Some(p), &format!("Java {major}"))
         .await
-        .with_context(|| format!("Не удалось скачать Java {major}"))?;
-    p.msg(format!("Распаковываю Java {major}…"));
+        .with_context(|| t!("java.downloadFailed", major = major))?;
+    p.msg(t!("java.extracting", major = major));
     let (a, t) = (archive.clone(), tmp.clone());
     tokio::task::spawn_blocking(move || -> Result<()> {
         let _ = std::fs::remove_dir_all(&t);
@@ -229,10 +229,10 @@ async fn download_temurin(st: &AppState, major: u32, p: &Progress) -> Result<Pat
     find_java_bins(&target, 4, &mut bins);
     match bins.into_iter().next() {
         Some(b) => {
-            p.msg(format!("Java {major} установлена"));
+            p.msg(t!("java.installed", major = major));
             Ok(b)
         }
-        None => bail!("В скачанном архиве Java {major} не найден файл java"),
+        None => bail!(t!("java.noBinary", major = major)),
     }
 }
 

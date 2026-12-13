@@ -43,7 +43,7 @@ pub async fn version_info(st: &AppState, id: &str) -> Result<VersionInfo> {
         .versions
         .iter()
         .find(|v| v.id == id)
-        .ok_or_else(|| anyhow!("Версия Minecraft {id} не найдена"))?;
+        .ok_or_else(|| anyhow!(t!("mojang.versionNotFound", id = id)))?;
     let json: serde_json::Value = util::get_json(&st.http, &v.url).await?;
     let server_url = json["downloads"]["server"]["url"].as_str().map(str::to_string);
     let java_major = json["javaVersion"]["majorVersion"].as_u64().unwrap_or(8) as u32;

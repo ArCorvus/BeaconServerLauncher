@@ -1,15 +1,10 @@
 // Creating a server from a Prism Launcher instance.
 import { useEffect, useMemo, useState } from "react";
 import { Analysis, api, describe, errText, ImportMod, InstanceInfo, ServerInfo } from "../api";
+import { t } from "../i18n";
 import { Field, MemorySlider, Modal, Spinner } from "./ui";
 
-const SIDE_LABEL: Record<ImportMod["side"], string> = {
-  client: "только клиент",
-  maybe_client: "проверьте",
-  server: "сервер",
-  both: "клиент и сервер",
-  unknown: "нет данных",
-};
+const sideLabel = (side: ImportMod["side"]) => t(`side.${side}`);
 
 export function ImportDialog(props: {
   advanced: boolean;
@@ -85,27 +80,27 @@ export function ImportDialog(props: {
   // Step 1: pick an instance
   if (!selected) {
     return (
-      <Modal title="Сервер из Prism Launcher" onClose={props.onClose} wide>
+      <Modal title={t("prism.title")} onClose={props.onClose} wide>
         {error ? (
           <div className="error">
             {error}
             <div style={{ marginTop: 10 }}>
-              <button onClick={props.onOpenSettings}>Открыть настройки</button>
+              <button onClick={props.onOpenSettings}>{t("prism.openSettings")}</button>
             </div>
           </div>
         ) : !instances ? (
           <Spinner />
         ) : instances.length === 0 ? (
-          <div className="muted">В Prism нет инстансов.</div>
+          <div className="muted">{t("prism.noInstances")}</div>
         ) : (
           <>
-            <p className="muted">Выберите игру из Prism — сделаем из неё сервер с теми же модами.</p>
+            <p className="muted">{t("prism.pick")}</p>
             <div className="instance-grid">
               {instances.map((i) => (
                 <button key={i.id} className="instance-card" onClick={() => pick(i)}>
                   <div className="instance-name">{i.name}</div>
                   <div className="muted small">{describe(i)}</div>
-                  <div className="muted small">{i.modCount > 0 ? `Модов: ${i.modCount}` : "Без модов"}</div>
+                  <div className="muted small">{i.modCount > 0 ? t("common.modCount", { n: i.modCount }) : t("common.noMods")}</div>
                 </button>
               ))}
             </div>
@@ -120,23 +115,23 @@ export function ImportDialog(props: {
     analysis?.mods.filter((m) => !filter || m.name.toLowerCase().includes(filter.toLowerCase())) ?? [];
   return (
     <Modal
-      title={`Сервер из «${selected.name}»`}
+      title={t("prism.titleFrom", { name: selected.name })}
       onClose={props.onClose}
       wide
       footer={
         <>
           <button onClick={() => setSelected(null)} disabled={busy}>
-            ← Назад
+            {t("common.back")}
           </button>
           <button className="primary" disabled={!analysis || busy || !name.trim()} onClick={doImport}>
-            {busy ? <Spinner /> : "Создать сервер"}
+            {busy ? <Spinner /> : t("prism.create")}
           </button>
         </>
       }
     >
       {!analysis && !error && (
         <div className="analyzing">
-          <Spinner /> Проверяю моды: какие нужны серверу, а какие только для клиента…
+          <Spinner /> {t("prism.analyzing")}
         </div>
       )}
       {analysis && (
@@ -145,20 +140,20 @@ export function ImportDialog(props: {
             <div>{describe(analysis.instance)}</div>
             {analysis.mods.length > 0 && (
               <div>
-                Модов на сервер: <b>{counts.inc}</b>, не нужны серверу: <b>{counts.exc}</b>{" "}
+                {t("prism.modsToServer")} <b>{counts.inc}</b>, {t("prism.modsNotNeeded")} <b>{counts.exc}</b>{" "}
                 <button className="link" onClick={() => setShowMods(!showMods)}>
-                  {showMods ? "скрыть список" : "показать список"}
+                  {showMods ? t("prism.hideList") : t("prism.showList")}
                 </button>
               </div>
             )}
             {!analysis.modrinthOk && (
-              <div className="warn small">Modrinth недоступен — часть модов проверена только по файлам.</div>
+              <div className="warn small">{t("prism.modrinthDown")}</div>
             )}
           </div>
 
           {showMods && (
             <div className="mod-review">
-              <input placeholder="Поиск мода…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+              <input placeholder={t("prism.searchMod")} value={filter} onChange={(e) => setFilter(e.target.value)} />
               <div className="mod-review-list">
                 {visibleMods.map((m) => (
                   <label key={m.file} className={`mod-review-item side-${m.side}`} title={`${m.file}\n${m.reason}`}>
@@ -168,31 +163,31 @@ export function ImportDialog(props: {
                       onChange={(e) => setInclude({ ...include, [m.file]: e.target.checked })}
                     />
                     <span className="mod-review-name">{m.name}</span>
-                    <span className={`badge side-${m.side}`}>{SIDE_LABEL[m.side]}</span>
+                    <span className={`badge side-${m.side}`}>{sideLabel(m.side)}</span>
                   </label>
                 ))}
               </div>
             </div>
           )}
 
-          <Field label="Название сервера">
+          <Field label={t("common.serverName")}>
             <input value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
-          <Field label="Мир" hint="Можно взять мир из одиночной игры и играть в нём с друзьями.">
+          <Field label={t("world.label")} hint={t("prism.worldHint")}>
             <select value={world} onChange={(e) => setWorld(e.target.value)}>
-              <option value="">Новый мир</option>
+              <option value="">{t("prism.newWorld")}</option>
               {analysis.worlds.map((w) => (
                 <option key={w} value={w}>
-                  Перенести «{w}»
+                  {t("prism.copyWorld", { name: w })}
                 </option>
               ))}
             </select>
           </Field>
-          <Field label="Память для сервера">
+          <Field label={t("common.memory")}>
             <MemorySlider value={memory} onChange={setMemory} />
           </Field>
           {props.advanced && analysis.folders.length > 0 && (
-            <Field label="Папки для копирования" hint="Настройки модов, скрипты, датапаки.">
+            <Field label={t("prism.folders")} hint={t("prism.foldersHint")}>
               <div className="folder-list">
                 {analysis.folders.map((f) => (
                   <label key={f.name} className="check">

@@ -2,18 +2,14 @@
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, describe, errText, JavaRuntime, ModEntry, ServerInfo } from "../api";
-import { BlockIcon, ICON_KEYS } from "./BlockIcon";
+import { t, tx, LOG_TAGS } from "../i18n";
+import { ServerIcon } from "./BlockIcon";
+import { IconPicker } from "./IconPicker";
 import { Field, MemorySlider, Spinner, Toggle } from "./ui";
 import { WorldPicker } from "./WorldPicker";
 
 type Tab = "main" | "console" | "mods" | "advanced";
 
-const STATUS_TEXT: Record<ServerInfo["status"], string> = {
-  stopped: "Выключен",
-  starting: "Запускается…",
-  running: "Работает",
-  stopping: "Останавливается…",
-};
 
 export function ServerView(props: {
   server: ServerInfo;
@@ -21,6 +17,8 @@ export function ServerView(props: {
   log: string[];
   progress?: string;
   lastLogAt?: number;
+  /** Changes when the server was just started and its console should be shown. */
+  consoleSignal?: number;
   onStart: () => void;
   onChanged: (s?: ServerInfo) => void;
   onDelete: () => void;
@@ -36,11 +34,15 @@ export function ServerView(props: {
   useEffect(() => {
     if (s.loader === "vanilla" && tab === "mods") setTab("main");
   }, [s.loader, tab]);
+  const firstSignal = useRef(props.consoleSignal);
+  useEffect(() => {
+    if (props.consoleSignal !== firstSignal.current) setTab("console");
+  }, [props.consoleSignal]);
 
   return (
     <div className="server-view">
       <div className="server-head">
-        <BlockIcon name={s.icon} size={64} />
+        <ServerIcon server={s} size={64} />
         <div className="server-title">
           <h1>{s.name}</h1>
           <div className="muted">{describe(s)}</div>
@@ -48,22 +50,22 @@ export function ServerView(props: {
         <div className="server-actions">
           {s.installing ? (
             <div className="installing">
-              <Spinner /> {props.progress || "Установка…"}
+              <Spinner /> {props.progress || t("server.installing")}
             </div>
           ) : !s.installed ? (
             <button className="big" onClick={() => api.reinstallServer(s.id).then(() => props.onChanged())}>
-              Повторить установку
+              {t("server.retryInstall")}
             </button>
           ) : live ? (
             <div className="row">
               {s.status === "stopping" && <ForceStopButton server={s} />}
               <button className="big stop" disabled={s.status === "stopping"} onClick={() => api.stopServer(s.id)}>
-                {s.status === "stopping" ? <Spinner /> : "■"} Остановить
+                {s.status === "stopping" ? <Spinner /> : "■"} {t("server.stop")}
               </button>
             </div>
           ) : (
             <button className="big play" onClick={props.onStart}>
-              ▶ Играть
+              {t("server.play")}
             </button>
           )}
         </div>
@@ -71,7 +73,7 @@ export function ServerView(props: {
 
       {s.installError && !s.installing && (
         <div className="error">
-          <b>Установка не удалась.</b> {s.installError}
+          <b>{t("server.installFailed")}</b> {s.installError}
         </div>
       )}
 
@@ -81,24 +83,24 @@ export function ServerView(props: {
 
       <div className="tabs">
         <button className={tab === "main" ? "active" : ""} onClick={() => setTab("main")}>
-          Главное
+          {t("tab.main")}
         </button>
         <button className={tab === "console" ? "active" : ""} onClick={() => setTab("console")}>
-          Консоль
+          {t("tab.console")}
         </button>
         {s.loader !== "vanilla" && (
           <button className={tab === "mods" ? "active" : ""} onClick={() => setTab("mods")}>
-            Моды
+            {t("tab.mods")}
           </button>
         )}
         {props.advanced && (
           <button className={tab === "advanced" ? "active" : ""} onClick={() => setTab("advanced")}>
-            Расширенные
+            {t("tab.advanced")}
           </button>
         )}
         <div className="tabs-spacer" />
         <button className="ghost" onClick={() => api.openServerFolder(s.id)}>
-          📁 Открыть папку
+          {t("server.openFolder")}
         </button>
       </div>
 
@@ -120,14 +122,14 @@ const SILENCE_SECONDS = 120;
 function ForceStopButton({ server: s, big }: { server: ServerInfo; big?: boolean }) {
   const kill = async () => {
     const ok = await ask(
-      "Сервер будет выключен сразу, без сохранения. Изменения в мире с последнего автосохранения могут пропасть. Выключить?",
-      { title: "Принудительная остановка", kind: "warning" },
+      t("kill.confirm"),
+      { title: t("kill.title"), kind: "warning" },
     );
     if (ok) await api.killServer(s.id);
   };
   return (
     <button className={big ? "danger" : "danger small"} onClick={kill}>
-      ⏻ Выключить принудительно
+      {t("kill.button")}
     </button>
   );
 }
@@ -145,19 +147,18 @@ function StartProblem({ server: s, lastLogAt }: { server: ServerInfo; lastLogAt?
   return (
     <div className="problem">
       <div>
-        <b>{s.problem ? "При запуске произошла ошибка — сервер, похоже, не запустится." : `Сервер уже ${Math.floor(silent / 60)} мин. ничего не пишет — возможно, он завис.`}</b>
+        <b>{s.problem ? t("problem.error") : t("problem.silent", { minutes: Math.floor(silent / 60) })}</b>
       </div>
       {s.problem && <div className="problem-line">{s.problem}</div>}
       {s.hint ? (
         <div>{s.hint}</div>
       ) : (
         <div className="muted small">
-          Обычно так бывает из-за несовместимого мода. Посмотрите вкладку «Консоль», попробуйте выключить недавно
-          добавленные моды и запустить снова.
+          {t("problem.modsHint")}
         </div>
       )}
       <div className="row">
-        <button onClick={() => api.stopServer(s.id)}>■ Остановить</button>
+        <button onClick={() => api.stopServer(s.id)}>■ {t("server.stop")}</button>
         <ForceStopButton server={s} big />
       </div>
     </div>
@@ -172,11 +173,11 @@ function StatusBar({ server: s }: { server: ServerInfo }) {
   return (
     <div className="status-bar">
       <span className={`status-pill ${s.status}`}>
-        <span className="dot" /> {s.installing ? "Устанавливается" : STATUS_TEXT[s.status]}
+        <span className="dot" /> {s.installing ? t("status.installing") : t(`status.${s.status}`)}
       </span>
       {s.status === "running" && addr && (
         <span className="address">
-          Адрес для друзей в вашей сети: <b>{addr}</b>
+          {tx("status.address", { address: <b>{addr}</b> })}
           <button
             className="ghost small"
             onClick={() => {
@@ -185,14 +186,14 @@ function StatusBar({ server: s }: { server: ServerInfo }) {
               setTimeout(() => setCopied(false), 1500);
             }}
           >
-            {copied ? "✓ скопировано" : "копировать"}
+            {copied ? t("status.copied") : t("status.copy")}
           </button>
-          <span className="muted small">На этом компьютере: localhost{s.port !== 25565 ? `:${s.port}` : ""}</span>
+          <span className="muted small">{t("status.thisComputer", { address: `localhost${s.port !== 25565 ? `:${s.port}` : ""}` })}</span>
         </span>
       )}
       {s.status === "running" && (
         <span className="players">
-          👥 {s.players.length === 0 ? "Никого нет" : s.players.join(", ")}
+          👥 {s.players.length === 0 ? t("status.nobody") : s.players.join(", ")}
         </span>
       )}
     </div>
@@ -257,40 +258,31 @@ function MainTab({ server: s, onChanged }: { server: ServerInfo; onChanged: (s?:
     <div className="settings-form">
       <WorldPicker server={s} />
       <div className="form-grid">
-        <Field label="Название">
+        <Field label={t("main.name")}>
           <input value={name} onChange={(e) => { setName(e.target.value); setSaved(false); }} />
         </Field>
-        <Field label="Описание в списке серверов">
+        <Field label={t("main.motd")}>
           <input value={props.motd} onChange={(e) => set("motd", e.target.value)} />
         </Field>
-        <Field label="Режим игры">
+        <Field label={t("main.gamemode")}>
           <div className="segmented">
-            {[
-              ["survival", "Выживание"],
-              ["creative", "Творческий"],
-              ["adventure", "Приключение"],
-            ].map(([v, t]) => (
+            {["survival", "creative", "adventure"].map((v) => (
               <button key={v} className={props.gamemode === v ? "active" : ""} onClick={() => set("gamemode", v)}>
-                {t}
+                {t(`gamemode.${v}`)}
               </button>
             ))}
           </div>
         </Field>
-        <Field label="Сложность">
+        <Field label={t("main.difficulty")}>
           <div className="segmented">
-            {[
-              ["peaceful", "Мирная"],
-              ["easy", "Лёгкая"],
-              ["normal", "Обычная"],
-              ["hard", "Сложная"],
-            ].map(([v, t]) => (
+            {["peaceful", "easy", "normal", "hard"].map((v) => (
               <button key={v} className={props.difficulty === v ? "active" : ""} onClick={() => set("difficulty", v)}>
-                {t}
+                {t(`difficulty.${v}`)}
               </button>
             ))}
           </div>
         </Field>
-        <Field label="Сколько игроков может зайти">
+        <Field label={t("main.maxPlayers")}>
           <input
             type="number"
             min={1}
@@ -300,32 +292,40 @@ function MainTab({ server: s, onChanged }: { server: ServerInfo; onChanged: (s?:
             style={{ width: 100 }}
           />
         </Field>
-        <Field label="Память для сервера">
+        <Field label={t("common.memory")}>
           <MemorySlider value={memory} onChange={(v) => { setMemory(v); setSaved(false); }} />
         </Field>
-        <Field label="Правила">
+        <Field label={t("main.rules")}>
           <div className="toggles">
-            <Toggle checked={bool("pvp")} onChange={(v) => set("pvp", String(v))} label="Игроки могут драться друг с другом (PvP)" />
-            <Toggle checked={bool("allow-flight")} onChange={(v) => set("allow-flight", String(v))} label="Разрешить полёт (нужно для некоторых модов)" />
-            <Toggle checked={bool("white-list")} onChange={(v) => set("white-list", String(v))} label="Пускать только по белому списку" />
-            <Toggle checked={bool("online-mode")} onChange={(v) => set("online-mode", String(v))} label="Только лицензионные аккаунты Minecraft" />
+            <Toggle checked={bool("pvp")} onChange={(v) => set("pvp", String(v))} label={t("main.pvp")} />
+            <Toggle checked={bool("allow-flight")} onChange={(v) => set("allow-flight", String(v))} label={t("main.allowFlight")} />
+            <Toggle checked={bool("white-list")} onChange={(v) => set("white-list", String(v))} label={t("main.whitelist")} />
+            <Toggle checked={bool("online-mode")} onChange={(v) => set("online-mode", String(v))} label={t("main.onlineMode")} />
           </div>
         </Field>
-        <Field label="Значок">
-          <div className="icon-picker">
-            {ICON_KEYS.map((k) => (
-              <button key={k} className={`icon-choice ${icon === k ? "active" : ""}`} onClick={() => { setIcon(k); setSaved(false); }}>
-                <BlockIcon name={k} size={28} />
-              </button>
-            ))}
-          </div>
+        <Field label={t("common.icon")} hint={t("icon.hint")}>
+          <IconPicker
+            value={icon}
+            customData={s.iconData}
+            onPick={(k) => { setIcon(k); setSaved(false); }}
+            onFile={async (path) => {
+              setError("");
+              try {
+                const updated = await api.setServerIcon(s.id, path);
+                setIcon("custom");
+                onChanged(updated);
+              } catch (e) {
+                setError(errText(e));
+              }
+            }}
+          />
         </Field>
       </div>
       <div className="form-actions">
         <button className="primary" onClick={save}>
-          Сохранить
+          {t("common.save")}
         </button>
-        {saved && <span className="ok">✓ Сохранено{live ? " — изменения заработают после перезапуска сервера" : ""}</span>}
+        {saved && <span className="ok">{live ? t("common.savedRestart") : t("common.saved")}</span>}
         {error && <span className="error inline">{error}</span>}
       </div>
     </div>
@@ -335,15 +335,15 @@ function MainTab({ server: s, onChanged }: { server: ServerInfo; onChanged: (s?:
 // ---------------- console ----------------
 
 const QUICK: [string, string][] = [
-  ["☀ День", "time set day"],
-  ["🌙 Ночь", "time set night"],
-  ["🌤 Ясная погода", "weather clear"],
-  ["💾 Сохранить мир", "save-all"],
-  ["👥 Кто в игре", "list"],
+  ["console.day", "time set day"],
+  ["console.night", "time set night"],
+  ["console.clearWeather", "weather clear"],
+  ["console.saveWorld", "save-all"],
+  ["console.who", "list"],
 ];
 
 function lineClass(l: string) {
-  if (l.startsWith("[Лаунчер]") || l.startsWith("> ")) return "launcher";
+  if (l.startsWith("> ") || LOG_TAGS.some((tag) => l.startsWith(tag))) return "launcher";
   if (/ERROR|FATAL|Exception|\bat [\w.$]+\(/.test(l)) return "err";
   if (/WARN/.test(l)) return "warn";
   return "";
@@ -376,9 +376,9 @@ function ConsoleTab({ server: s, log, busy }: { server: ServerInfo; log: string[
     <div className="console">
       {s.status === "running" && (
         <div className="quick">
-          {QUICK.map(([t, c]) => (
+          {QUICK.map(([key, c]) => (
             <button key={c} onClick={() => send(c)}>
-              {t}
+              {t(key)}
             </button>
           ))}
         </div>
@@ -391,7 +391,7 @@ function ConsoleTab({ server: s, log, busy }: { server: ServerInfo; log: string[
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
       >
-        {shown.length === 0 && <div className="muted">Здесь появятся сообщения сервера.</div>}
+        {shown.length === 0 && <div className="muted">{t("console.empty")}</div>}
         {shown.map((l, i) => (
           <div key={i} className={lineClass(l)}>
             {l}
@@ -411,7 +411,7 @@ function ConsoleTab({ server: s, log, busy }: { server: ServerInfo; log: string[
         <input
           value={cmd}
           disabled={!running}
-          placeholder={running ? "Команда сервера, например: op ИмяИгрока" : "Сервер выключен"}
+          placeholder={running ? t("console.placeholder") : t("console.off")}
           onChange={(e) => setCmd(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "ArrowUp" && history.length) {
@@ -428,7 +428,7 @@ function ConsoleTab({ server: s, log, busy }: { server: ServerInfo; log: string[
           }}
         />
         <button type="submit" disabled={!running}>
-          Отправить
+          {t("console.send")}
         </button>
       </form>
     </div>
@@ -472,7 +472,7 @@ function ModsTab({ server: s }: { server: ServerInfo }) {
   };
 
   const remove = async (m: ModEntry) => {
-    if (!(await ask(`Удалить мод «${m.name}»? Файл будет перемещён в корзину.`, { title: "Подтверждение", kind: "warning" }))) return;
+    if (!(await ask(t("mods.deleteConfirm", { name: m.name }), { title: t("common.confirm"), kind: "warning" }))) return;
     try {
       await api.deleteMod(s.id, m.file);
       setMods((list) => list?.filter((x) => x.file !== m.file) ?? null);
@@ -483,7 +483,7 @@ function ModsTab({ server: s }: { server: ServerInfo }) {
   };
 
   const add = async () => {
-    const files = await open({ multiple: true, filters: [{ name: "Моды", extensions: ["jar"] }] });
+    const files = await open({ multiple: true, filters: [{ name: t("tab.mods"), extensions: ["jar"] }] });
     if (!files) return;
     const list = Array.isArray(files) ? files : [files];
     try {
@@ -499,19 +499,19 @@ function ModsTab({ server: s }: { server: ServerInfo }) {
   return (
     <div className="mods">
       <div className="mods-toolbar">
-        <input placeholder="Поиск…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input placeholder={t("common.search")} value={filter} onChange={(e) => setFilter(e.target.value)} />
         <span className="muted">
-          {mods ? `Включено ${enabledCount} из ${mods.length}` : ""}
+          {mods ? t("mods.enabledCount", { n: enabledCount, total: mods.length }) : ""}
         </span>
         <div className="tabs-spacer" />
-        <button onClick={add}>+ Добавить моды</button>
+        <button onClick={add}>{t("mods.add")}</button>
       </div>
-      {changed && s.status !== "stopped" && <div className="warn small">Изменения заработают после перезапуска сервера.</div>}
+      {changed && s.status !== "stopped" && <div className="warn small">{t("mods.restartNeeded")}</div>}
       {error && <div className="error">{error}</div>}
       {!mods ? (
         <Spinner />
       ) : mods.length === 0 ? (
-        <div className="muted">Модов нет. Нажмите «Добавить моды» и выберите файлы .jar.</div>
+        <div className="muted">{t("mods.none")}</div>
       ) : (
         <div className="mod-list">
           {visible.map((m) => (
@@ -524,7 +524,7 @@ function ModsTab({ server: s }: { server: ServerInfo }) {
                   {m.file}
                 </div>
               </div>
-              <button className="icon-btn" title="Удалить" onClick={() => remove(m)}>
+              <button className="icon-btn" title={t("common.delete")} onClick={() => remove(m)}>
                 🗑
               </button>
             </div>
@@ -568,14 +568,14 @@ function AdvancedTab({
       if (rows) await api.setProperties(s.id, rows.filter(([k]) => k.trim()));
       const updated = await api.updateServer(s.id, { javaPath, jvmArgs, memoryMb: memory });
       onChanged(updated);
-      setMsg("✓ Сохранено");
+      setMsg(t("common.saved"));
     } catch (e) {
       setError(errText(e));
     }
   };
 
   const reinstall = async () => {
-    if (!(await ask("Переустановить файлы сервера? Мир, моды и настройки останутся.", { title: "Подтверждение", kind: "warning" }))) return;
+    if (!(await ask(t("advanced.reinstallConfirm"), { title: t("common.confirm"), kind: "warning" }))) return;
     try {
       await api.reinstallServer(s.id);
       onChanged();
@@ -588,26 +588,26 @@ function AdvancedTab({
   return (
     <div className="settings-form">
       <div className="form-grid">
-        <Field label="Память (-Xmx)">
+        <Field label={t("advanced.memory")}>
           <MemorySlider value={memory} onChange={setMemory} />
         </Field>
         <Field
           label="Java"
-          hint={s.javaMajor ? `Этой версии Minecraft нужна Java ${s.javaMajor}.` : undefined}
+          hint={s.javaMajor ? t("advanced.javaNeeded", { major: s.javaMajor }) : undefined}
         >
           <select value={javaPath} onChange={(e) => setJavaPath(e.target.value)}>
-            <option value="">Автоматически</option>
+            <option value="">{t("advanced.javaAuto")}</option>
             {javas.map((j) => (
               <option key={j.path} value={j.path}>
                 Java {j.version}
                 {j.vm === "openj9" ? " (OpenJ9)" : ""} — {j.path}
-                {suitable.includes(j) ? "" : " (не та версия)"}
+                {suitable.includes(j) ? "" : ` (${t("advanced.wrongVersion")})`}
               </option>
             ))}
             {javaPath && !javas.some((j) => j.path === javaPath) && <option value={javaPath}>{javaPath}</option>}
           </select>
         </Field>
-        <Field label="Дополнительные аргументы JVM" hint="Например: -XX:+UseG1GC">
+        <Field label={t("advanced.jvmArgs")} hint={t("advanced.jvmArgsHint")}>
           <input value={jvmArgs} onChange={(e) => setJvmArgs(e.target.value)} />
         </Field>
       </div>
@@ -617,7 +617,7 @@ function AdvancedTab({
         <Spinner />
       ) : (
         <div className="props-table">
-          {rows.length === 0 && <div className="muted">Файл появится после первого запуска сервера.</div>}
+          {rows.length === 0 && <div className="muted">{t("advanced.noProperties")}</div>}
           {rows.map(([k, v], i) => (
             <div className="props-row" key={i}>
               <input
@@ -631,35 +631,35 @@ function AdvancedTab({
             </div>
           ))}
           <button className="ghost small" onClick={() => setRows([...rows, ["", ""]])}>
-            + добавить параметр
+            {t("advanced.addProperty")}
           </button>
         </div>
       )}
 
       <div className="form-actions">
         <button className="primary" onClick={save}>
-          Сохранить
+          {t("common.save")}
         </button>
         {msg && <span className="ok">{msg}</span>}
         {error && <span className="error inline">{error}</span>}
       </div>
 
-      <h3>Обслуживание</h3>
+      <h3>{t("advanced.maintenance")}</h3>
       <div className="row">
         <button onClick={reinstall} disabled={s.status !== "stopped" || s.installing}>
-          Переустановить сервер
+          {t("advanced.reinstall")}
         </button>
         {s.status !== "stopped" && (
           <button className="danger" onClick={() => api.killServer(s.id)}>
-            Принудительно остановить
+            {t("advanced.kill")}
           </button>
         )}
         <div className="tabs-spacer" />
         <button className="danger" onClick={onDelete} disabled={s.status !== "stopped" || s.installing}>
-          Удалить сервер
+          {t("advanced.delete")}
         </button>
       </div>
-      <div className="muted small">Папка: {s.path}</div>
+      <div className="muted small">{t("advanced.folder", { path: s.path })}</div>
     </div>
   );
 }

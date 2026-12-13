@@ -1,10 +1,11 @@
-// Launcher settings: folders, Prism, discovered Java runtimes.
+// Launcher settings: language, behaviour, folders, Prism, discovered Java runtimes.
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { api, errText, JavaRuntime, SettingsView } from "../api";
+import { DEFAULT_LANGUAGE, LANGUAGES, t } from "../i18n";
 import { Field, Modal, Spinner, Toggle } from "./ui";
 
-const SOURCE: Record<string, string> = { prism: "Prism", launcher: "скачана лаунчером", java_home: "JAVA_HOME" };
+const javaSource = (s: string) => (s === "launcher" ? t("settings.javaDownloaded") : s === "prism" ? "Prism" : s === "java_home" ? "JAVA_HOME" : s);
 
 export function SettingsDialog(props: { onClose: () => void; onSaved: (s: SettingsView) => void }) {
   const [s, setS] = useState<SettingsView | null>(null);
@@ -28,6 +29,8 @@ export function SettingsDialog(props: { onClose: () => void; onSaved: (s: Settin
         serversDir: s.serversDir || null,
         prismPath: s.prismPath || null,
         advancedMode: s.advancedMode,
+        language: s.language || null,
+        openConsoleOnStart: s.openConsoleOnStart,
       });
       props.onSaved(saved);
       api.listJava().then(setJavas);
@@ -39,14 +42,14 @@ export function SettingsDialog(props: { onClose: () => void; onSaved: (s: Settin
 
   return (
     <Modal
-      title="Настройки"
+      title={t("settings.title")}
       onClose={props.onClose}
       wide
       footer={
         <>
-          <button onClick={props.onClose}>Закрыть</button>
+          <button onClick={props.onClose}>{t("common.close")}</button>
           <button className="primary" onClick={save} disabled={!s}>
-            Сохранить
+            {t("common.save")}
           </button>
         </>
       }
@@ -55,16 +58,32 @@ export function SettingsDialog(props: { onClose: () => void; onSaved: (s: Settin
         <Spinner />
       ) : (
         <>
-          <Field label="Режим">
-            <Toggle
-              checked={s.advancedMode}
-              onChange={(v) => setS({ ...s, advancedMode: v })}
-              label="Расширенные настройки (для взрослых)"
-            />
+          <Field label={t("settings.language")}>
+            <select value={s.language || DEFAULT_LANGUAGE} onChange={(e) => setS({ ...s, language: e.target.value })}>
+              {LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label={t("settings.mode")}>
+            <div className="toggles">
+              <Toggle
+                checked={s.advancedMode}
+                onChange={(v) => setS({ ...s, advancedMode: v })}
+                label={t("settings.advanced")}
+              />
+              <Toggle
+                checked={s.openConsoleOnStart}
+                onChange={(v) => setS({ ...s, openConsoleOnStart: v })}
+                label={t("settings.openConsole")}
+              />
+            </div>
           </Field>
           <Field
-            label="Папка с серверами"
-            hint={`Сейчас: ${s.effectiveServersDir}. Уже созданные серверы при смене папки не переносятся.`}
+            label={t("settings.serversDir")}
+            hint={t("settings.serversDirHint", { path: s.effectiveServersDir })}
           >
             <div className="row">
               <input
@@ -72,31 +91,34 @@ export function SettingsDialog(props: { onClose: () => void; onSaved: (s: Settin
                 placeholder={s.effectiveServersDir}
                 onChange={(e) => setS({ ...s, serversDir: e.target.value })}
               />
-              <button onClick={() => browse("serversDir")}>Обзор…</button>
+              <button onClick={() => browse("serversDir")}>{t("common.browse")}</button>
             </div>
           </Field>
           <Field
             label="Prism Launcher"
             hint={
               s.prismFound
-                ? `Найден: ${s.prismFound} (${s.prismDetectedBy === "manual" ? "указан вручную" : "найден автоматически"})`
-                : "Не найден. Укажите папку, где лежит Prism (для портативной версии — папку с prismlauncher.exe)."
+                ? t("settings.prismFound", {
+                    path: s.prismFound,
+                    how: s.prismDetectedBy === "manual" ? t("settings.prismManual") : t("settings.prismAuto"),
+                  })
+                : t("settings.prismNotFound")
             }
           >
             <div className="row">
               <input
                 value={s.prismPath ?? ""}
-                placeholder="Автопоиск"
+                placeholder={t("settings.autoDetect")}
                 onChange={(e) => setS({ ...s, prismPath: e.target.value })}
               />
-              <button onClick={() => browse("prismPath")}>Обзор…</button>
+              <button onClick={() => browse("prismPath")}>{t("common.browse")}</button>
             </div>
           </Field>
-          <Field label="Найденные Java" hint="Нужная версия выбирается автоматически; если её нет — скачивается.">
+          <Field label={t("settings.javas")} hint={t("settings.javasHint")}>
             {!javas ? (
               <Spinner />
             ) : javas.length === 0 ? (
-              <div className="muted">Пока нет — скачается при первом запуске.</div>
+              <div className="muted">{t("settings.noJava")}</div>
             ) : (
               <table className="java-table">
                 <tbody>
@@ -109,7 +131,7 @@ export function SettingsDialog(props: { onClose: () => void; onSaved: (s: Settin
                         {j.version}
                         {j.vm === "openj9" ? " · OpenJ9" : ""}
                       </td>
-                      <td className="muted">{SOURCE[j.source] ?? j.source}</td>
+                      <td className="muted">{javaSource(j.source)}</td>
                       <td className="path">{j.path}</td>
                     </tr>
                   ))}

@@ -196,11 +196,11 @@ pub fn list_instances(root: &Path) -> Vec<InstanceInfo> {
 
 fn instance_path(root: &Path, id: &str) -> Result<PathBuf> {
     if id.contains(['/', '\\']) || id.contains("..") {
-        bail!("Недопустимое имя инстанса");
+        bail!(t!("prism.invalidInstance"));
     }
     let p = instances_dir(root).join(id);
     if !p.join("instance.cfg").is_file() {
-        bail!("Инстанс «{id}» не найден в Prism");
+        bail!(t!("prism.instanceNotFoundId", id = id));
     }
     Ok(p)
 }
@@ -345,7 +345,7 @@ pub async fn analyze(http: &reqwest::Client, root: &Path, id: &str) -> Result<An
     let instance = list_instances(root)
         .into_iter()
         .find(|i| i.id == id)
-        .ok_or_else(|| anyhow!("Инстанс не найден"))?;
+        .ok_or_else(|| anyhow!(t!("prism.instanceNotFound")))?;
     let gdir = game_dir(&inst);
 
     let gd = gdir.clone();
@@ -429,31 +429,31 @@ pub async fn analyze(http: &reqwest::Client, root: &Path, id: &str) -> Result<An
 
 fn classify(m: &LocalMod, modrinth: &HashMap<String, ModrinthSide>) -> (&'static str, bool, String) {
     match m.index_side.as_deref() {
-        Some("client") => return ("client", true, "Prism: мод только для клиента".into()),
-        Some("server") => return ("server", true, "Prism: мод для сервера".into()),
-        Some("both") => return ("both", true, "Prism: нужен и клиенту, и серверу".into()),
+        Some("client") => return ("client", true, t!("prism.reason.prismClient")),
+        Some("server") => return ("server", true, t!("prism.reason.prismServer")),
+        Some("both") => return ("both", true, t!("prism.reason.prismBoth")),
         _ => {}
     }
     if let Some(s) = m.sha1.as_ref().and_then(|h| modrinth.get(h)) {
         if s.server == "unsupported" {
-            return ("client", true, "Modrinth: на сервере не работает".into());
+            return ("client", true, t!("prism.reason.modrinthClient"));
         }
         if s.client == "unsupported" {
-            return ("server", true, "Modrinth: мод только для сервера".into());
+            return ("server", true, t!("prism.reason.modrinthServer"));
         }
         if s.server == "required" || s.server == "optional" {
-            return ("both", true, format!("Modrinth: сервер — {}", if s.server == "required" { "обязателен" } else { "по желанию" }));
+            return ("both", true, t!("prism.reason.modrinthBoth", need = if s.server == "required" { t!("prism.reason.required") } else { t!("prism.reason.optional") }));
         }
     }
     if let Some(h) = &m.meta.client_hint {
-        return if m.meta.client_certain { ("client", true, h.clone()) } else { ("maybe_client", false, format!("возможно, только клиент ({h})")) };
+        return if m.meta.client_certain { ("client", true, h.clone()) } else { ("maybe_client", false, t!("prism.reason.maybeClient", hint = h)) };
     }
     if let Some(id) = &m.meta.id {
         if modmeta::KNOWN_CLIENT_MODS.contains(&id.to_lowercase().as_str()) {
-            return ("client", true, "известный клиентский мод".into());
+            return ("client", true, t!("prism.reason.known"));
         }
     }
-    ("unknown", false, "нет данных — оставляем".into())
+    ("unknown", false, t!("prism.reason.unknown"))
 }
 
 // ---------- import ----------
@@ -483,13 +483,13 @@ pub fn plan(root: &Path, req: &ImportRequest) -> Result<(InstanceInfo, ImportPla
     let info = list_instances(root)
         .into_iter()
         .find(|i| i.id == req.instance)
-        .ok_or_else(|| anyhow!("Инстанс не найден"))?;
+        .ok_or_else(|| anyhow!(t!("prism.instanceNotFound")))?;
     if info.mc_version.is_none() {
-        bail!("Не удалось определить версию Minecraft инстанса");
+        bail!(t!("prism.noMcVersion"));
     }
     for n in req.include_mods.iter().chain(req.folders.iter()).chain(req.world.iter()) {
         if n.contains(['/', '\\']) || n.contains("..") {
-            bail!("Недопустимое имя: {n}");
+            bail!(t!("prism.invalidName", name = n));
         }
     }
     let java = info.java_path.clone();
@@ -513,21 +513,21 @@ pub async fn copy_files(plan: ImportPlan, dir: PathBuf, p: Progress) -> Result<(
         let total = plan.mods.len();
         for (i, m) in plan.mods.iter().enumerate() {
             if i % 10 == 0 {
-                p.status(format!("Копирую моды: {i} из {total}"));
+                p.status(t!("prism.copyingMods", i = i, total = total));
             }
             std::fs::copy(plan.game_dir.join("mods").join(m), mods.join(m))
-                .with_context(|| format!("Не удалось скопировать мод {m}"))?;
+                .with_context(|| t!("prism.copyModFailed", name = m))?;
         }
-        p.msg(format!("Скопировано модов: {total}"));
+        p.msg(t!("prism.copiedMods", total = total));
         for f in &plan.folders {
             let src = plan.game_dir.join(f);
             if src.is_dir() {
-                p.msg(format!("Копирую папку {f}…"));
+                p.msg(t!("prism.copyingFolder", name = f));
                 util::copy_dir(&src, &dir.join(f))?;
             }
         }
         if let Some(w) = &plan.world {
-            p.msg(format!("Копирую мир «{w}»…"));
+            p.msg(t!("prism.copyingWorld", name = w));
             let src = plan.game_dir.join("saves").join(w);
             util::copy_dir(&src, &dir.join("world"))?;
             // client-side files the server does not need
@@ -560,18 +560,18 @@ mod real_tests {
     #[ignore]
     async fn real_prism() {
         let Ok(path) = std::env::var("MCSRV_PRISM") else { return };
-        let (root, how) = detect(Some(&path)).expect("Prism не найден");
+        let (root, how) = detect(Some(&path)).expect("Prism not found");
         println!("Prism: {} ({how})", root.display());
         let http = reqwest::Client::builder().user_agent("mcsrv-launcher/test").build().unwrap();
         for i in list_instances(&root) {
-            println!("- {} | {:?} {:?} {:?} | модов {}", i.name, i.mc_version, i.loader, i.loader_version, i.mod_count);
+            println!("- {} | {:?} {:?} {:?} | mods {}", i.name, i.mc_version, i.loader, i.loader_version, i.mod_count);
             if i.mod_count == 0 {
                 continue;
             }
             let a = analyze(&http, &root, &i.id).await.unwrap();
             let count = |s: &str| a.mods.iter().filter(|m| m.side == s).count();
             println!(
-                "    modrinth={} client={} server={} both={} unknown={} | исключено {} | папки: {:?} | миры: {:?} | память {}",
+                "    modrinth={} client={} server={} both={} unknown={} | excluded {} | folders: {:?} | worlds: {:?} | memory {}",
                 a.modrinth_ok, count("client"), count("server"), count("both"), count("unknown"),
                 a.mods.iter().filter(|m| !m.include).count(),
                 a.folders.iter().filter(|f| f.include).map(|f| &f.name).collect::<Vec<_>>(),

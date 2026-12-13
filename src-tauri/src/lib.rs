@@ -1,5 +1,7 @@
 //! MC Server Launcher: a local Minecraft server launcher (in the spirit of Prism Launcher).
 
+#[macro_use]
+mod i18n;
 mod commands;
 mod error;
 mod install;
@@ -61,6 +63,7 @@ pub fn run() {
             std::fs::create_dir_all(&config_dir)?;
             std::fs::create_dir_all(&data_dir)?;
             let settings = settings::Settings::load(&config_dir.join("settings.json"));
+            i18n::set_language(settings.language.as_deref());
             let http = reqwest::Client::builder()
                 .user_agent(concat!("mcsrv-launcher/", env!("CARGO_PKG_VERSION")))
                 .build()?;
@@ -101,6 +104,7 @@ pub fn run() {
             commands::stop_all_and_exit,
             commands::get_properties,
             commands::set_properties,
+            commands::set_server_icon,
             commands::list_worlds,
             commands::select_world,
             commands::list_mods,

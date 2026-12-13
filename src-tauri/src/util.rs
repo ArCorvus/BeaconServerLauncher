@@ -24,9 +24,9 @@ pub async fn download(
         .get(url)
         .send()
         .await
-        .with_context(|| format!("Не удалось скачать {url}"))?;
+        .with_context(|| t!("net.downloadFailed", url = url))?;
     if !resp.status().is_success() {
-        bail!("Не удалось скачать {url}: HTTP {}", resp.status());
+        bail!(t!("net.httpError", url = url, status = resp.status()));
     }
     let total = resp.content_length();
     let tmp = dest.with_file_name(format!(
@@ -58,7 +58,7 @@ pub async fn get_json<T: serde::de::DeserializeOwned>(http: &reqwest::Client, ur
         .get(url)
         .send()
         .await
-        .with_context(|| format!("Нет связи с {url}"))?;
+        .with_context(|| t!("net.noConnection", url = url))?;
     if !resp.status().is_success() {
         bail!("{url}: HTTP {}", resp.status());
     }
@@ -70,7 +70,7 @@ pub async fn get_text(http: &reqwest::Client, url: &str) -> Result<String> {
         .get(url)
         .send()
         .await
-        .with_context(|| format!("Нет связи с {url}"))?;
+        .with_context(|| t!("net.noConnection", url = url))?;
     if !resp.status().is_success() {
         bail!("{url}: HTTP {}", resp.status());
     }
@@ -112,7 +112,7 @@ pub fn copy_dir(src: &Path, dst: &Path) -> Result<u64> {
             count += copy_dir(&entry.path(), &to)?;
         } else if ty.is_file() {
             std::fs::copy(entry.path(), &to)
-                .with_context(|| format!("Не удалось скопировать {}", entry.path().display()))?;
+                .with_context(|| t!("util.copyFailed", path = entry.path().display()))?;
             count += 1;
         }
     }

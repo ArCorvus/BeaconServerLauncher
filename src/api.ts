@@ -32,6 +32,8 @@ export interface ServerInfo {
   eula: boolean;
   port: number;
   address?: string | null;
+  /** Custom icon picture (data: URL) when icon is "custom". */
+  iconData?: string | null;
 }
 
 export interface WorldInfo {
@@ -63,6 +65,10 @@ export interface Settings {
   serversDir?: string | null;
   prismPath?: string | null;
   advancedMode: boolean;
+  /** UI language code; empty means English. */
+  language?: string | null;
+  /** Switch to the console tab when a server starts. */
+  openConsoleOnStart: boolean;
 }
 
 export interface SettingsView extends Settings {
@@ -178,6 +184,7 @@ export const api = {
   stopAllAndExit: () => invoke<void>("stop_all_and_exit"),
   getProperties: (id: string) => invoke<[string, string][]>("get_properties", { id }),
   setProperties: (id: string, values: [string, string][]) => invoke<void>("set_properties", { id, values }),
+  setServerIcon: (id: string, path: string) => invoke<ServerInfo>("set_server_icon", { id, path }),
   listWorlds: (id: string) => invoke<WorldInfo[]>("list_worlds", { id }),
   selectWorld: (id: string, name: string, seed?: string) =>
     invoke<string>("select_world", { id, name, seed: seed?.trim() ? seed : null }),

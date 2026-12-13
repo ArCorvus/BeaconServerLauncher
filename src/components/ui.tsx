@@ -1,5 +1,6 @@
 // Small shared UI elements.
 import { ReactNode, useEffect } from "react";
+import { t } from "../i18n";
 
 export function Modal(props: {
   title: string;
@@ -18,7 +19,7 @@ export function Modal(props: {
       <div className={`modal ${props.wide ? "wide" : ""}`}>
         <div className="modal-head">
           <h2>{props.title}</h2>
-          <button className="icon-btn" onClick={props.onClose} title="Закрыть">
+          <button className="icon-btn" onClick={props.onClose} title={t("common.close")}>
             ✕
           </button>
         </div>
@@ -72,7 +73,7 @@ export function MemorySlider(props: { value: number; onChange: (mb: number) => v
         value={gb}
         onChange={(e) => props.onChange(Math.round(parseFloat(e.target.value) * 1024))}
       />
-      <span className="memory-value">{gb % 1 === 0 ? gb.toFixed(0) : gb.toFixed(1)} ГБ</span>
+      <span className="memory-value">{t("common.gb", { n: gb % 1 === 0 ? gb.toFixed(0) : gb.toFixed(1) })}</span>
     </div>
   );
 }

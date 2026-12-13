@@ -33,6 +33,8 @@ pub struct ServerInfo {
     pub eula: bool,
     pub port: u16,
     pub address: Option<String>,
+    /// Custom icon picture (data: URL) when `icon` is "custom".
+    pub icon_data: Option<String>,
 }
 
 fn server_info(st: &AppState, base: &Path, id: &str, ip: Option<&str>) -> anyhow::Result<ServerInfo> {
@@ -40,6 +42,7 @@ fn server_info(st: &AppState, base: &Path, id: &str, ip: Option<&str>) -> anyhow
     let dir = servers::server_path(base, id);
     let snap = st.runner.status(id);
     let port = port_of(&dir);
+    let icon_data = servers::icon_data(base, id, &config);
     Ok(ServerInfo {
         id: id.to_string(),
         path: dir.to_string_lossy().to_string(),
@@ -52,6 +55,7 @@ fn server_info(st: &AppState, base: &Path, id: &str, ip: Option<&str>) -> anyhow
         eula: servers::eula_accepted(&dir),
         port,
         address: ip.map(|ip| if port == 25565 { ip.to_string() } else { format!("{ip}:{port}") }),
+        icon_data,
     })
 }
 
@@ -89,7 +93,7 @@ pub struct CreateRequest {
 #[tauri::command]
 pub fn create_server(app: AppHandle, state: State<'_, AppState>, req: CreateRequest) -> CmdResult<ServerInfo> {
     if req.name.trim().is_empty() {
-        return Err(anyhow!("Введите название сервера").into());
+        return Err(anyhow!(t!("err.enterServerName")).into());
     }
     let base = state.servers_dir();
     let cfg = ServerConfig {
@@ -111,10 +115,10 @@ pub fn create_server(app: AppHandle, state: State<'_, AppState>, req: CreateRequ
 #[tauri::command]
 pub fn reinstall_server(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
     if state.runner.is_running(&id) {
-        return Err(anyhow!("Сначала остановите сервер").into());
+        return Err(anyhow!(t!("err.stopServerFirst")).into());
     }
     if state.installing.lock().unwrap().contains(&id) {
-        return Err(anyhow!("Установка уже идёт").into());
+        return Err(anyhow!(t!("err.installRunning")).into());
     }
     servers::load(&state.servers_dir(), &id)?;
     install::spawn_install(app, id, install::Job::Fresh);
@@ -158,17 +162,17 @@ pub fn update_server(state: State<'_, AppState>, id: String, patch: ServerPatch)
 #[tauri::command]
 pub fn delete_server(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     if state.runner.is_running(&id) {
-        return Err(anyhow!("Сначала остановите сервер").into());
+        return Err(anyhow!(t!("err.stopServerFirst")).into());
     }
     if id.contains(['/', '\\']) || id.contains("..") || id.is_empty() {
-        return Err(anyhow!("Недопустимый id").into());
+        return Err(anyhow!(t!("err.invalidId")).into());
     }
     let root = servers::server_root(&state.servers_dir(), &id);
     if !root.join(servers::CONFIG_FILE).is_file() {
-        return Err(anyhow!("Сервер не найден").into());
+        return Err(anyhow!(t!("err.serverNotFound")).into());
     }
     // Move to the recycle bin so an accidentally deleted world can be restored.
-    trash::delete(&root).map_err(|e| anyhow!("Не удалось удалить: {e}"))?;
+    trash::delete(&root).map_err(|e| anyhow!(t!("err.deleteFailed", error = e)))?;
     state.runner.clear_log(&id);
     Ok(())
 }
@@ -180,10 +184,10 @@ pub async fn start_server(app: AppHandle, state: State<'_, AppState>, id: String
     let base = state.servers_dir();
     let cfg = servers::load(&base, &id)?;
     if state.installing.lock().unwrap().contains(&id) {
-        return Err(anyhow!("Сервер ещё устанавливается").into());
+        return Err(anyhow!(t!("err.stillInstalling")).into());
     }
     if !cfg.installed {
-        return Err(anyhow!("Сервер не установлен — нажмите «Переустановить»").into());
+        return Err(anyhow!(t!("err.notInstalled")).into());
     }
     let dir = servers::server_path(&base, &id);
     if !servers::eula_accepted(&dir) {
@@ -311,11 +315,21 @@ pub fn get_properties(state: State<'_, AppState>, id: String) -> Vec<(String, St
 pub fn set_properties(state: State<'_, AppState>, id: String, values: Vec<(String, String)>) -> CmdResult<()> {
     for (k, _) in &values {
         if k.is_empty() || k.contains(['=', ':', '\n', '#']) {
-            return Err(anyhow!("Недопустимый ключ: {k}").into());
+            return Err(anyhow!(t!("err.invalidKey", key = k)).into());
         }
     }
     servers::write_properties(&servers::server_path(&state.servers_dir(), &id), &values)?;
     Ok(())
+}
+
+// ---------- icon ----------
+
+#[tauri::command]
+pub async fn set_server_icon(state: State<'_, AppState>, id: String, path: String) -> CmdResult<ServerInfo> {
+    let base = state.servers_dir();
+    let (b, i) = (base.clone(), id.clone());
+    tokio::task::spawn_blocking(move || servers::set_custom_icon(&b, &i, Path::new(&path))).await??;
+    Ok(server_info(&state, &base, &id, local_ip().as_deref())?)
 }
 
 // ---------- worlds ----------
@@ -328,7 +342,7 @@ pub fn list_worlds(state: State<'_, AppState>, id: String) -> Vec<servers::World
 #[tauri::command]
 pub fn select_world(state: State<'_, AppState>, id: String, name: String, seed: Option<String>) -> CmdResult<String> {
     if state.runner.is_running(&id) {
-        return Err(anyhow!("Сначала остановите сервер — мир меняется только у выключенного сервера").into());
+        return Err(anyhow!(t!("err.stopToChangeWorld")).into());
     }
     let dir = servers::server_path(&state.servers_dir(), &id);
     Ok(servers::select_world(&dir, &name, seed.as_deref())?)
@@ -412,6 +426,7 @@ pub fn get_settings(state: State<'_, AppState>) -> SettingsView {
 #[tauri::command]
 pub fn save_settings(state: State<'_, AppState>, settings: Settings) -> CmdResult<SettingsView> {
     settings.save(&state.settings_path())?;
+    crate::i18n::set_language(settings.language.as_deref());
     *state.settings.lock().unwrap() = settings;
     Ok(settings_view(&state))
 }
@@ -426,7 +441,7 @@ pub async fn list_java(state: State<'_, AppState>) -> CmdResult<Vec<java::JavaRu
 fn prism_root_or_err(state: &AppState) -> anyhow::Result<PathBuf> {
     state
         .prism_root()
-        .ok_or_else(|| anyhow!("Prism Launcher не найден. Укажите его папку в настройках."))
+        .ok_or_else(|| anyhow!(t!("err.prismNotFound")))
 }
 
 #[tauri::command]
@@ -484,13 +499,13 @@ pub fn server_import(
         };
         for id in servers::list_ids(&base) {
             if same(&servers::server_path(&base, &id), loc) {
-                return Err(anyhow!("Эта папка уже добавлена в лаунчер как сервер «{id}»").into());
+                return Err(anyhow!(t!("err.folderAlreadyAdded", id = id)).into());
             }
         }
     }
     let name = req.name.trim().to_string();
     let cfg = ServerConfig {
-        name: if name.is_empty() { "Сервер".into() } else { name },
+        name: if name.is_empty() { t!("server.defaultName") } else { name },
         mc_version: req.mc_version.trim().to_string(),
         loader: req.loader,
         loader_version: req.loader_version.clone().filter(|v| !v.trim().is_empty()),
@@ -526,7 +541,7 @@ pub fn open_path(app: AppHandle, path: String) -> CmdResult<()> {
 #[tauri::command]
 pub fn open_url(app: AppHandle, url: String) -> CmdResult<()> {
     if !url.starts_with("https://") {
-        return Err(anyhow!("Разрешены только https-ссылки").into());
+        return Err(anyhow!(t!("err.httpsOnly")).into());
     }
     app.opener().open_url(url, None::<&str>).map_err(|e| anyhow!("{e}"))?;
     Ok(())

@@ -1,13 +1,14 @@
 // Choosing which world the server loads: one of the existing worlds or a new one.
 import { useEffect, useState } from "react";
 import { api, errText, ServerInfo, WorldInfo } from "../api";
+import { language, t } from "../i18n";
 import { Field } from "./ui";
 
 function playedText(w: WorldInfo): string {
-  if (!w.exists) return "создастся при запуске";
+  if (!w.exists) return t("world.createdOnStart");
   if (!w.lastPlayed) return "";
   const d = new Date(w.lastPlayed * 1000);
-  return "играли " + d.toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  return t("world.played", { date: d.toLocaleString(language(), { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) });
 }
 
 export function WorldPicker({ server: s }: { server: ServerInfo }) {
@@ -41,11 +42,11 @@ export function WorldPicker({ server: s }: { server: ServerInfo }) {
   if (!worlds) return null;
   return (
     <Field
-      label="Мир"
+      label={t("world.label")}
       hint={
         locked
-          ? "Чтобы сменить мир, остановите сервер."
-          : "Сервер запустится с выбранным миром. Остальные миры сохраняются — к ним можно вернуться."
+          ? t("world.lockedHint")
+          : t("world.hint")
       }
     >
       <div className="world-list">
@@ -55,7 +56,7 @@ export function WorldPicker({ server: s }: { server: ServerInfo }) {
             className={`world-card ${w.current ? "active" : ""}`}
             disabled={locked && !w.current}
             onClick={() => !w.current && choose(w.name)}
-            title={w.current ? "Этот мир выбран" : "Играть в этом мире"}
+            title={w.current ? t("world.selected") : t("world.playHere")}
           >
             <span className="world-name">
               {w.current ? "● " : ""}
@@ -66,8 +67,8 @@ export function WorldPicker({ server: s }: { server: ServerInfo }) {
         ))}
         {!creating && (
           <button className="world-card new" disabled={locked} onClick={() => setCreating(true)}>
-            <span className="world-name">+ Новый мир</span>
-            <span className="muted small">с чистого листа</span>
+            <span className="world-name">{t("world.new")}</span>
+            <span className="muted small">{t("world.fresh")}</span>
           </button>
         )}
       </div>
@@ -76,20 +77,20 @@ export function WorldPicker({ server: s }: { server: ServerInfo }) {
           <input
             autoFocus
             value={newName}
-            placeholder="Название нового мира"
+            placeholder={t("world.newName")}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && newName.trim() && choose(newName, seed)}
           />
           <input
             value={seed}
-            placeholder="Ключ генерации (необязательно)"
-            title="Одинаковый ключ — одинаковый мир. Можно оставить пустым."
+            placeholder={t("world.seed")}
+            title={t("world.seedHint")}
             onChange={(e) => setSeed(e.target.value)}
           />
           <button className="primary" disabled={!newName.trim()} onClick={() => choose(newName, seed)}>
-            Создать
+            {t("common.create")}
           </button>
-          <button onClick={() => setCreating(false)}>Отмена</button>
+          <button onClick={() => setCreating(false)}>{t("common.cancel")}</button>
         </div>
       )}
       {error && <div className="error inline">{error}</div>}

@@ -30,3 +30,11 @@ export function BlockIcon({ name, size = 40 }: { name: string; size?: number }) 
     </svg>
   );
 }
+
+/** Server icon: a custom picture if the server has one, otherwise a block icon. */
+export function ServerIcon({ server, size = 40 }: { server: { icon: string; iconData?: string | null }; size?: number }) {
+  if (server.icon === "custom" && server.iconData) {
+    return <img src={server.iconData} width={size} height={size} className="block-icon" alt="" draggable={false} />;
+  }
+  return <BlockIcon name={server.icon} size={size} />;
+}

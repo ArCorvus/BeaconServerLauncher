@@ -907,3 +907,17 @@ input:disabled {
   flex: 1;
   min-width: 200px;
 }
+
+.icon-file {
+  border: 2px dashed var(--line);
+  background: var(--bg);
+  padding: 4px 10px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.icon-file.active {
+  border-color: var(--accent);
+  border-style: solid;
+}

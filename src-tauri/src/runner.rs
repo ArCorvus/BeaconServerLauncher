@@ -72,8 +72,6 @@ const CRASH_SILENCE: Duration = Duration::from_secs(20);
 /// …or this long after the crash at the latest.
 const CRASH_MAX_WAIT: Duration = Duration::from_secs(180);
 
-const PORT_HINT: &str = "Порт сервера уже занят: скорее всего, запущен другой сервер Minecraft. \
-Остановите его или поменяйте порт этого сервера (Расширенные → server-port).";
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -184,7 +182,7 @@ impl Runner {
         cwd: PathBuf,
     ) -> Result<()> {
         if self.is_running(&id) {
-            bail!("Сервер уже запущен");
+            bail!(t!("runner.alreadyRunning"));
         }
         let mut cmd = Command::new(&java);
         cmd.args(&args)
@@ -195,13 +193,13 @@ impl Runner {
             .kill_on_drop(true);
         #[cfg(windows)]
         cmd.creation_flags(0x0800_0000);
-        self.log(&app, &id, format!("[Лаунчер] Запуск: {} {}", java.display(), args.join(" ")));
+        self.log(&app, &id, format!("{} {}", t!("log.tag"), t!("runner.launch", cmd = format!("{} {}", java.display(), args.join(" ")))));
         let mut child = cmd
             .spawn()
-            .with_context(|| format!("Не удалось запустить Java: {}", java.display()))?;
-        let stdin = child.stdin.take().ok_or_else(|| anyhow!("нет stdin"))?;
-        let stdout = child.stdout.take().ok_or_else(|| anyhow!("нет stdout"))?;
-        let stderr = child.stderr.take().ok_or_else(|| anyhow!("нет stderr"))?;
+            .with_context(|| t!("runner.javaStartFailed", path = java.display()))?;
+        let stdin = child.stdin.take().ok_or_else(|| anyhow!("no stdin"))?;
+        let stdout = child.stdout.take().ok_or_else(|| anyhow!("no stdout"))?;
+        let stderr = child.stderr.take().ok_or_else(|| anyhow!("no stderr"))?;
         let (kill_tx, kill_rx) = oneshot::channel::<()>();
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         self.procs.lock().unwrap().insert(
@@ -243,8 +241,9 @@ impl Runner {
                 &app,
                 &id,
                 format!(
-                    "[Лаунчер] Сервер остановлен (код выхода {})",
-                    code.map(|c| c.to_string()).unwrap_or_else(|| "?".into())
+                    "{} {}",
+                    t!("log.tag"),
+                    t!("runner.stopped", code = code.map(|c| c.to_string()).unwrap_or_else(|| "?".into()))
                 ),
             );
             let _ = app.emit(
@@ -302,7 +301,7 @@ impl Runner {
             {
                 p.problem = Some(line.trim().to_string());
                 if line.contains("FAILED TO BIND TO PORT") {
-                    p.hint = Some(PORT_HINT.to_string());
+                    p.hint = Some(t!("runner.portHint"));
                 }
                 changed = true;
             }
@@ -330,7 +329,7 @@ impl Runner {
                     break;
                 }
             }
-            me.log(&app, &id, "[Лаунчер] Сервер упал, но процесс Java не завершился сам — закрываю его.");
+            me.log(&app, &id, format!("{} {}", t!("log.tag"), t!("runner.hungKill")));
             me.kill(&id);
         });
     }
@@ -342,7 +341,7 @@ impl Runner {
             .unwrap()
             .get(id)
             .map(|p| p.stdin.clone())
-            .ok_or_else(|| anyhow!("Сервер не запущен"))?;
+            .ok_or_else(|| anyhow!(t!("runner.notRunning")))?;
         let mut s = stdin.lock().await;
         s.write_all(format!("{command}\n").as_bytes()).await?;
         s.flush().await?;
@@ -356,7 +355,7 @@ impl Runner {
             None => return Ok(()),
         };
         self.set_status(app, id, Status::Stopping);
-        self.log(app, id, "[Лаунчер] Останавливаю сервер…");
+        self.log(app, id, format!("{} {}", t!("log.tag"), t!("runner.stopping")));
         self.send(id, "stop").await?;
         let me = self.clone();
         let id = id.to_string();

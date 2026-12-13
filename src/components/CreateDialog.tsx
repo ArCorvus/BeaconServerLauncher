@@ -1,12 +1,14 @@
 // Creating a new server.
 import { useEffect, useState } from "react";
 import { api, errText, Loader, LOADER_TITLE, LoaderVersions, McVersion, ServerInfo } from "../api";
-import { BlockIcon, ICON_KEYS } from "./BlockIcon";
+import { t } from "../i18n";
+import { IconPicker } from "./IconPicker";
 import { Field, MemorySlider, Modal, Spinner } from "./ui";
 
 export function CreateDialog(props: { advanced: boolean; onClose: () => void; onCreated: (s: ServerInfo) => void }) {
-  const [name, setName] = useState("Мой сервер");
+  const [name, setName] = useState(() => t("create.defaultName"));
   const [icon, setIcon] = useState("grass");
+  const [iconFile, setIconFile] = useState<string | null>(null);
   const [snapshots, setSnapshots] = useState(false);
   const [versions, setVersions] = useState<McVersion[] | null>(null);
   const [mc, setMc] = useState("");
@@ -59,14 +61,21 @@ export function CreateDialog(props: { advanced: boolean; onClose: () => void; on
     setBusy(true);
     setError("");
     try {
-      const s = await api.createServer({
+      let s = await api.createServer({
         name,
         mcVersion: mc,
         loader,
         loaderVersion: loaderVersion || null,
         memoryMb: memory,
-        icon,
+        icon: iconFile ? "grass" : icon,
       });
+      if (iconFile) {
+        try {
+          s = await api.setServerIcon(s.id, iconFile);
+        } catch {
+          /* the server exists; the icon can be set again on its page */
+        }
+      }
       props.onCreated(s);
     } catch (e) {
       setError(errText(e));
@@ -76,37 +85,40 @@ export function CreateDialog(props: { advanced: boolean; onClose: () => void; on
 
   return (
     <Modal
-      title="Новый сервер"
+      title={t("create.title")}
       onClose={props.onClose}
       footer={
         <>
-          <button onClick={props.onClose}>Отмена</button>
+          <button onClick={props.onClose}>{t("common.cancel")}</button>
           <button className="primary" disabled={!canCreate} onClick={create}>
-            {busy ? <Spinner /> : "Создать"}
+            {busy ? <Spinner /> : t("common.create")}
           </button>
         </>
       }
     >
-      <Field label="Название">
+      <Field label={t("main.name")}>
         <input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
       </Field>
-      <Field label="Значок">
-        <div className="icon-picker">
-          {ICON_KEYS.map((k) => (
-            <button key={k} className={`icon-choice ${icon === k ? "active" : ""}`} onClick={() => setIcon(k)}>
-              <BlockIcon name={k} size={32} />
-            </button>
-          ))}
-        </div>
+      <Field label={t("common.icon")}>
+        <IconPicker
+          value={iconFile ? "custom" : icon}
+          pendingFile={iconFile}
+          size={32}
+          onPick={(k) => {
+            setIcon(k);
+            setIconFile(null);
+          }}
+          onFile={setIconFile}
+        />
       </Field>
-      <Field label="Версия Minecraft">
+      <Field label={t("common.mcVersion")}>
         <div className="row">
           {versions ? (
             <select value={mc} onChange={(e) => setMc(e.target.value)}>
               {versions.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.id}
-                  {v.kind === "snapshot" ? " (снапшот)" : ""}
+                  {v.kind === "snapshot" ? ` (${t("create.snapshot")})` : ""}
                 </option>
               ))}
             </select>
@@ -116,44 +128,34 @@ export function CreateDialog(props: { advanced: boolean; onClose: () => void; on
           {props.advanced && (
             <label className="check">
               <input type="checkbox" checked={snapshots} onChange={(e) => setSnapshots(e.target.checked)} />
-              снапшоты
+              {t("create.snapshots")}
             </label>
           )}
         </div>
       </Field>
       <Field
-        label="Моды"
-        hint={
-          loader === "vanilla"
-            ? "Обычный Minecraft без модов."
-            : loader === "fabric"
-              ? "Fabric — лёгкий загрузчик, много модов на Modrinth."
-              : loader === "forge"
-                ? "Forge — классический загрузчик, большинство больших модпаков."
-                : loader === "neoforge"
-                  ? "NeoForge — современная версия Forge (для новых версий Minecraft)."
-                  : "Quilt — совместим с большинством модов Fabric."
-        }
+        label={t("tab.mods")}
+        hint={t(`loaderHint.${loader}`)}
       >
         <div className="segmented">
           {loaders.map((l) => (
             <button key={l} className={loader === l ? "active" : ""} onClick={() => setLoader(l)}>
-              {l === "vanilla" ? "Без модов" : LOADER_TITLE[l]}
+              {l === "vanilla" ? t("create.noMods") : LOADER_TITLE[l]}
             </button>
           ))}
         </div>
       </Field>
       {loader !== "vanilla" && (
-        <Field label={`Версия ${LOADER_TITLE[loader]}`}>
+        <Field label={t("common.loaderVersion", { loader: LOADER_TITLE[loader] })}>
           {lvLoading ? (
             <Spinner />
           ) : unsupported ? (
             <div className="warn">
-              {LOADER_TITLE[loader]} нет для Minecraft {mc}. Выберите другую версию.
+              {t("create.unsupported", { loader: LOADER_TITLE[loader], mc })}
             </div>
           ) : props.advanced && lv ? (
             <select value={loaderVersion} onChange={(e) => setLoaderVersion(e.target.value)}>
-              <option value="">Рекомендуемая ({lv.recommended})</option>
+              <option value="">{t("create.recommendedOption", { version: lv.recommended ?? "—" })}</option>
               {lv.versions.map((v) => (
                 <option key={v} value={v}>
                   {v}
@@ -161,11 +163,11 @@ export function CreateDialog(props: { advanced: boolean; onClose: () => void; on
               ))}
             </select>
           ) : (
-            <div className="muted">Рекомендуемая: {lv?.recommended ?? "—"}</div>
+            <div className="muted">{t("create.recommended", { version: lv?.recommended ?? "—" })}</div>
           )}
         </Field>
       )}
-      <Field label="Память для сервера" hint="Для модпаков обычно нужно 4–8 ГБ.">
+      <Field label={t("common.memory")} hint={t("create.memoryHint")}>
         <MemorySlider value={memory} onChange={setMemory} />
       </Field>
       {error && <div className="error">{error}</div>}

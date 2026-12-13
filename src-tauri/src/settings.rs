@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-#[derive(Serialize, Deserialize, Clone, Default, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     /// Servers folder. Empty: `~/MCServers`.
@@ -12,6 +12,22 @@ pub struct Settings {
     pub prism_path: Option<String>,
     /// Show advanced settings.
     pub advanced_mode: bool,
+    /// UI language code (a file name in src/locales). Empty: English.
+    pub language: Option<String>,
+    /// Switch to the console tab when a server is started.
+    pub open_console_on_start: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            servers_dir: None,
+            prism_path: None,
+            advanced_mode: false,
+            language: None,
+            open_console_on_start: true,
+        }
+    }
 }
 
 impl Settings {

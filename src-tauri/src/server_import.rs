@@ -83,13 +83,13 @@ impl Source {
             return Ok(Source::Dir(unwrap_single_dir(path.to_path_buf())));
         }
         if !path.is_file() {
-            bail!("Путь не найден: {}", path.display());
+            bail!(t!("import.pathNotFound", path = path.display()));
         }
         if !is_zip(path) {
-            bail!("Поддерживаются папки и архивы .zip");
+            bail!(t!("import.onlyDirZip"));
         }
-        let f = File::open(path).with_context(|| format!("Не удалось открыть {}", path.display()))?;
-        let archive = ZipArchive::new(BufReader::new(f)).context("Файл не похож на zip-архив")?;
+        let f = File::open(path).with_context(|| t!("import.openFailed", path = path.display()))?;
+        let archive = ZipArchive::new(BufReader::new(f)).with_context(|| t!("import.notZip"))?;
         let raw: Vec<String> = archive.file_names().map(|n| n.replace('\\', "/")).collect();
         let prefix = common_prefix(&raw);
         let names = raw
@@ -422,11 +422,11 @@ fn detect(src: &mut Source) -> Detected {
     // 7. NeoForge version implies the Minecraft version.
     if d.mc.is_none() && d.loader == Some(LoaderKind::Neoforge) {
         if let Some(mc) = d.loader_version.as_deref().and_then(mc_from_neoforge) {
-            d.set_mc(&mc, "версия NeoForge");
+            d.set_mc(&mc, &t!("import.fromNeoforge"));
         }
     }
     if d.loader.is_none() && (src.exists("server.jar") || d.mc.is_some()) {
-        d.set_loader(LoaderKind::Vanilla, None, "нет признаков загрузчика модов");
+        d.set_loader(LoaderKind::Vanilla, None, &t!("import.noLoaderSigns"));
     }
     d
 }
@@ -552,17 +552,13 @@ pub fn analyze(path: &Path) -> Result<ServerAnalysis> {
 
     let mut warnings = Vec::new();
     if det.mc.is_none() {
-        warnings.push("Не удалось определить версию Minecraft — выберите её вручную.".into());
+        warnings.push(t!("import.warnNoMc"));
     }
     if det.loader.is_some_and(|l| l != LoaderKind::Vanilla) && det.loader_version.is_none() {
-        warnings.push("Версия загрузчика не найдена — будет установлена рекомендуемая.".into());
+        warnings.push(t!("import.warnNoLoaderVersion"));
     }
     if det.loader.is_some_and(|l| l != LoaderKind::Vanilla) && mod_count == 0 {
-        warnings.push(
-            "В папке mods нет модов. Возможно, это установщик, который скачивает моды сам при запуске \
-             (ServerStarter) — такие сборки пока не поддерживаются."
-                .into(),
-        );
+        warnings.push(t!("import.warnNoMods"));
     }
 
     let base_mem = match mod_count {
@@ -616,7 +612,7 @@ pub enum Plan {
 pub fn plan(req: &ServerImportRequest) -> Result<(Plan, Option<PathBuf>)> {
     let path = PathBuf::from(req.source.trim());
     if req.mc_version.trim().is_empty() {
-        bail!("Укажите версию Minecraft");
+        bail!(t!("import.enterMc"));
     }
     if path.is_dir() {
         let dir = unwrap_single_dir(path);
@@ -628,7 +624,7 @@ pub fn plan(req: &ServerImportRequest) -> Result<(Plan, Option<PathBuf>)> {
     } else if path.is_file() && is_zip(&path) {
         Ok((Plan::ExtractZip(path), None))
     } else {
-        Err(anyhow!("Путь не найден или это не папка/архив .zip: {}", path.display()))
+        Err(anyhow!(t!("import.badPath", path = path.display())))
     }
 }
 
@@ -650,10 +646,10 @@ fn copy_tree(src: &Path, dst: &Path, top: bool, count: &mut u64, p: &Progress) -
             copy_tree(&e.path(), &to, false, count, p)?;
         } else if ty.is_file() {
             std::fs::copy(e.path(), &to)
-                .with_context(|| format!("Не удалось скопировать {}", e.path().display()))?;
+                .with_context(|| t!("import.copyFailed", path = e.path().display()))?;
             *count += 1;
             if *count % 200 == 0 {
-                p.status(format!("Копирую файлы: {count}"));
+                p.status(t!("import.copyingFiles", count = count));
             }
         }
     }
@@ -682,7 +678,7 @@ fn extract_zip(zip_path: &Path, dst: &Path, p: &Progress) -> Result<()> {
             if let Some(parent) = out.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            let mut f = File::create(&out).with_context(|| format!("Не удалось создать {}", out.display()))?;
+            let mut f = File::create(&out).with_context(|| t!("import.createFailed", path = out.display()))?;
             std::io::copy(&mut entry, &mut f)?;
             #[cfg(unix)]
             if let Some(mode) = entry.unix_mode() {
@@ -691,7 +687,7 @@ fn extract_zip(zip_path: &Path, dst: &Path, p: &Progress) -> Result<()> {
             }
         }
         if i % 200 == 0 {
-            p.status(format!("Распаковываю: {} из {total}", i + 1));
+            p.status(t!("import.extractingProgress", i = i + 1, total = total));
         }
     }
     Ok(())
@@ -702,20 +698,20 @@ pub async fn materialize(plan: Plan, dir: PathBuf, p: Progress) -> Result<()> {
     match plan {
         Plan::InPlace => Ok(()),
         Plan::CopyDir(src) => {
-            p.msg(format!("Копирую сервер из {}…", src.display()));
+            p.msg(t!("import.copyingFrom", path = src.display()));
             tokio::task::spawn_blocking(move || {
                 let mut count = 0;
                 copy_tree(&src, &dir, true, &mut count, &p)?;
-                p.msg(format!("Скопировано файлов: {count}"));
+                p.msg(t!("import.copied", count = count));
                 Ok(())
             })
             .await?
         }
         Plan::ExtractZip(zip) => {
-            p.msg(format!("Распаковываю {}…", zip.display()));
+            p.msg(t!("import.extracting", path = zip.display()));
             tokio::task::spawn_blocking(move || {
                 extract_zip(&zip, &dir, &p)?;
-                p.msg("Архив распакован");
+                p.msg(t!("import.extracted"));
                 Ok(())
             })
             .await?

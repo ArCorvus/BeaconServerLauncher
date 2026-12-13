@@ -173,10 +173,10 @@ pub async fn install(
         (LoaderKind::Vanilla, _) => None,
         (_, Some(v)) => Some(v),
         (_, None) => {
-            p.msg(format!("Ищу версию {} для Minecraft {mc}…", kind.title()));
+            p.msg(t!("loader.searching", loader = kind.title(), mc = mc));
             let list = versions(http, kind, mc).await?;
             Some(list.recommended.ok_or_else(|| {
-                anyhow!("{} не поддерживает Minecraft {mc}", kind.title())
+                anyhow!(t!("loader.noMc", loader = kind.title(), mc = mc))
             })?)
         }
     };
@@ -189,8 +189,8 @@ pub async fn install(
             if dest.exists() {
                 return Ok(());
             }
-            let url = url.ok_or_else(|| anyhow!("Для Minecraft {mc} нет серверной версии"))?;
-            p.msg(format!("Скачиваю сервер Minecraft {mc}…"));
+            let url = url.ok_or_else(|| anyhow!(t!("loader.noServerJar", mc = mc)))?;
+            p.msg(t!("loader.downloadingMc", mc = mc));
             util::download(http, &url, &dest, Some(&p), "server.jar").await
         }
     };
@@ -209,8 +209,8 @@ pub async fn install(
                 .find(|i| i["stable"].as_bool().unwrap_or(false))
                 .or(installers.first())
                 .and_then(|i| i["version"].as_str())
-                .ok_or_else(|| anyhow!("Не найден установщик Fabric"))?;
-            p.msg(format!("Скачиваю Fabric {lv}…"));
+                .ok_or_else(|| anyhow!(t!("loader.noFabricInstaller")))?;
+            p.msg(t!("loader.downloadingFabric", version = lv));
             util::download(
                 http,
                 &format!("{FABRIC_META}/versions/loader/{mc}/{lv}/{iv}/server/jar"),
@@ -231,9 +231,9 @@ pub async fn install(
                 .split("<release>")
                 .nth(1)
                 .and_then(|s| s.split("</release>").next())
-                .ok_or_else(|| anyhow!("Не найден установщик Quilt"))?;
+                .ok_or_else(|| anyhow!(t!("loader.noQuiltInstaller")))?;
             let installer = dir.join("quilt-installer.jar");
-            p.msg(format!("Скачиваю установщик Quilt {iv}…"));
+            p.msg(t!("loader.downloadingQuiltInstaller", version = iv));
             util::download(
                 http,
                 &format!("https://maven.quiltmc.org/repository/release/org/quiltmc/quilt-installer/{iv}/quilt-installer-{iv}.jar"),
@@ -242,7 +242,7 @@ pub async fn install(
                 "Quilt",
             )
             .await?;
-            p.msg(format!("Устанавливаю Quilt {lv}…"));
+            p.msg(t!("loader.installingQuilt", version = lv));
             run_java(
                 java,
                 &[
@@ -273,12 +273,9 @@ pub async fn install(
                 _ => format!("{NEO_MAVEN}/neoforge/{lv}/neoforge-{lv}-installer.jar"),
             };
             let installer = dir.join("installer.jar");
-            p.msg(format!("Скачиваю установщик {} {lv}…", kind.title()));
+            p.msg(t!("loader.downloadingInstaller", loader = kind.title(), version = lv));
             util::download(http, &url, &installer, Some(p), kind.title()).await?;
-            p.msg(format!(
-                "Устанавливаю {} {lv} (может занять несколько минут)…",
-                kind.title()
-            ));
+            p.msg(t!("loader.installing", loader = kind.title(), version = lv));
             run_java(
                 java,
                 &["-jar".into(), "installer.jar".into(), "--installServer".into()],
@@ -324,7 +321,7 @@ async fn run_java(java: &Path, args: &[String], cwd: &Path, p: &Progress) -> Res
     cmd.creation_flags(0x0800_0000);
     let mut child = cmd
         .spawn()
-        .with_context(|| format!("Не удалось запустить {}", java.display()))?;
+        .with_context(|| t!("loader.runFailed", path = java.display()))?;
     let out = child.stdout.take().unwrap();
     let err = child.stderr.take().unwrap();
     let (a, b) = (p.clone(), p.clone());
@@ -334,10 +331,10 @@ async fn run_java(java: &Path, args: &[String], cwd: &Path, p: &Progress) -> Res
     let _ = t1.await;
     let _ = t2.await;
     if !status.success() {
-        bail!(
-            "Установщик завершился с ошибкой (код {}). Подробности — в консоли сервера.",
-            status.code().map(|c| c.to_string()).unwrap_or("?".into())
-        );
+        bail!(t!(
+            "loader.installerFailed",
+            code = status.code().map(|c| c.to_string()).unwrap_or("?".into())
+        ));
     }
     Ok(())
 }
@@ -409,7 +406,7 @@ pub fn detect_launch(dir: &Path) -> Result<Vec<String>> {
     if let Some(j) = find_jar(dir, |n| n.starts_with("minecraft_server")) {
         return Ok(jar_args(j));
     }
-    bail!("Не найден файл запуска сервера. Попробуйте переустановить сервер.")
+    bail!(t!("loader.noLaunchFile"))
 }
 
 /// True when the folder already has everything needed to launch:

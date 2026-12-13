@@ -48,7 +48,7 @@ impl Progress {
     /// Installation step: both to the console and to the status line.
     pub fn msg(&self, m: impl Into<String>) {
         let m = m.into();
-        self.log(format!("[Лаунчер] {m}"));
+        self.log(format!("{} {m}", t!("log.tag")));
         self.status(m);
     }
 }
@@ -83,13 +83,13 @@ pub fn spawn_install(app: AppHandle, id: String, job: Job) {
         st.installing.lock().unwrap().remove(&id);
         match res {
             Ok(()) => {
-                p.log("[Лаунчер] Установка завершена. Сервер готов к запуску!");
-                p.emit("Готово".into(), true, None);
+                p.log(format!("{} {}", t!("log.tag"), t!("install.done")));
+                p.emit(t!("install.doneShort"), true, None);
             }
             Err(e) => {
                 let text = format!("{e:#}");
-                p.log(format!("[Лаунчер] ОШИБКА установки: {text}"));
-                p.emit("Ошибка".into(), true, Some(text));
+                p.log(format!("{} {}", t!("log.tag"), t!("install.failed", error = text)));
+                p.emit(t!("install.failedShort"), true, Some(text));
             }
         }
     });
@@ -117,21 +117,24 @@ async fn do_install(
         }
         Job::Server(plan) => {
             server_import::materialize(plan, dir.clone(), p.clone()).await?;
+            if servers::adopt_server_icon(&base, id) {
+                cfg.icon = servers::CUSTOM_ICON.into();
+            }
             skip_loader = loaders::launch_ready(&dir);
             if skip_loader {
-                p.msg("Файлы сервера уже на месте — установка загрузчика не нужна");
+                p.msg(t!("install.filesReady"));
             }
         }
     }
 
-    p.msg(format!("Получаю данные о Minecraft {}…", cfg.mc_version));
+    p.msg(t!("install.fetchingMc", version = cfg.mc_version));
     let info = mojang::version_info(&st, &cfg.mc_version).await?;
     cfg.java_major = Some(info.java_major);
     // Reuse the Java of the Prism instance if its version matches.
     if cfg.java_path.is_none() {
         if let Some(j) = prism_java.as_deref().and_then(|j| java::runtime_at(std::path::Path::new(j))) {
             if j.major == info.java_major {
-                p.log(format!("Беру Java из настроек инстанса Prism: {}", j.path));
+                p.log(t!("install.prismJava", path = j.path));
                 cfg.java_path = Some(j.path);
             }
         }

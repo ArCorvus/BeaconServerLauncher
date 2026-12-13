@@ -1,13 +1,14 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, describe, errText, ServerInfo, SettingsView, Status } from "./api";
-import { BlockIcon } from "./components/BlockIcon";
+import { BlockIcon, ServerIcon } from "./components/BlockIcon";
 import { CreateDialog } from "./components/CreateDialog";
 import { ImportDialog } from "./components/ImportDialog";
 import { ServerImportDialog } from "./components/ServerImportDialog";
 import { ServerView } from "./components/ServerView";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Modal } from "./components/ui";
+import { setLanguage, t, tx } from "./i18n";
 import "./App.css";
 
 type Dialog = null | "create" | "import" | "serverImport" | "settings" | "eula" | "exit" | "delete" | "port";
@@ -51,6 +52,8 @@ export default function App() {
   const logs = useRef<Record<string, string[]>>({});
   const lastLogAt = useRef<Record<string, number>>({});
   const [, setLogTick] = useState(0);
+  /** Bumped on every successful start: the server page then shows its console. */
+  const [consoleSignal, setConsoleSignal] = useState(0);
   const tickTimer = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
@@ -81,7 +84,7 @@ export default function App() {
   // Initial load and subscription to backend events.
   useEffect(() => {
     refresh();
-    api.getSettings().then(setSettings);
+    api.getSettings().then(applySettings);
     const bump = () => {
       if (tickTimer.current === null) {
         tickTimer.current = window.setTimeout(() => {
@@ -105,7 +108,7 @@ export default function App() {
         );
         if (p.status === "running") refreshOne(p.id); // refresh address/port
         if (p.status === "stopped" && ((p.exitCode && p.exitCode !== 0) || p.problem)) {
-          setToast(p.hint ?? "Сервер завершился с ошибкой. Посмотрите вкладку «Консоль».");
+          setToast(p.hint ?? t("toast.serverFailed"));
         }
       }),
       listen<InstallEvent>("install-progress", (e) => {
@@ -113,7 +116,7 @@ export default function App() {
         setProgress((m) => ({ ...m, [p.id]: p.message }));
         if (p.done) {
           refreshOne(p.id);
-          if (p.error) setToast("Установка не удалась — подробности на странице сервера.");
+          if (p.error) setToast(t("toast.installFailed"));
         }
       }),
       listen("confirm-exit", () => setDialog("exit")),
@@ -138,12 +141,18 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  function applySettings(s: SettingsView) {
+    setLanguage(s.language);
+    setSettings(s);
+  }
+
   const server = servers.find((s) => s.id === selected) ?? null;
   const advanced = settings?.advancedMode ?? false;
 
   const start = async (s: ServerInfo) => {
     try {
       await api.startServer(s.id);
+      if (settings?.openConsoleOnStart ?? true) setConsoleSignal((n) => n + 1);
     } catch (e) {
       const msg = errText(e);
       const busy = msg.match(/PORT_BUSY:(\d+):(\d+):(.*)/s);
@@ -161,6 +170,9 @@ export default function App() {
     setSelected(s.id);
   };
 
+  // Wait for the settings: they decide the language.
+  if (!settings) return null;
+
   return (
     <div className="app">
       <header className="topbar">
@@ -170,11 +182,11 @@ export default function App() {
         </div>
         <div className="topbar-actions">
           <button className="primary" onClick={() => setDialog("create")}>
-            + Новый сервер
+            {t("app.newServer")}
           </button>
-          <button onClick={() => setDialog("import")}>⇣ Из Prism</button>
-          <button onClick={() => setDialog("serverImport")}>📦 Готовый сервер</button>
-          <button className="icon-btn" title="Настройки" onClick={() => setDialog("settings")}>
+          <button onClick={() => setDialog("import")}>{t("app.fromPrism")}</button>
+          <button onClick={() => setDialog("serverImport")}>{t("app.readyServer")}</button>
+          <button className="icon-btn" title={t("settings.title")} onClick={() => setDialog("settings")}>
             ⚙
           </button>
         </div>
@@ -184,9 +196,9 @@ export default function App() {
         <aside className="sidebar">
           {servers.length === 0 && (
             <div className="empty-side muted">
-              Серверов пока нет.
+              {t("app.noServers")}
               <br />
-              Создайте новый или возьмите игру из Prism.
+              {t("app.noServersHint")}
             </div>
           )}
           {servers.map((s) => (
@@ -195,14 +207,14 @@ export default function App() {
               className={`server-card ${s.id === selected ? "active" : ""}`}
               onClick={() => setSelected(s.id)}
             >
-              <BlockIcon name={s.icon} size={40} />
+              <ServerIcon server={s} size={40} />
               <div className="server-card-text">
                 <div className="server-card-name">{s.name}</div>
                 <div className="muted small">{describe(s)}</div>
               </div>
               <span
                 className={`dot ${s.installing ? "installing" : s.status}`}
-                title={s.installing ? "Устанавливается" : s.status}
+                title={s.installing ? t("status.installing") : t(`status.${s.status}`)}
               />
             </button>
           ))}
@@ -217,6 +229,7 @@ export default function App() {
               log={logs.current[server.id] ?? []}
               progress={progress[server.id]}
               lastLogAt={lastLogAt.current[server.id]}
+              consoleSignal={consoleSignal}
               onStart={() => start(server)}
               onChanged={(s) => (s ? updateOne(s) : refreshOne(server.id))}
               onDelete={() => setDialog("delete")}
@@ -224,17 +237,17 @@ export default function App() {
           ) : (
             <div className="welcome">
               <BlockIcon name="grass" size={96} />
-              <h1>Свой сервер Minecraft</h1>
-              <p className="muted">Создайте сервер с нуля, превратите в сервер игру из Prism Launcher или добавьте готовый сервер из папки или архива.</p>
+              <h1>{t("app.welcomeTitle")}</h1>
+              <p className="muted">{t("app.welcomeText")}</p>
               <div className="row center">
                 <button className="primary big" onClick={() => setDialog("create")}>
-                  + Новый сервер
+                  {t("app.newServer")}
                 </button>
                 <button className="big" onClick={() => setDialog("import")}>
-                  ⇣ Из Prism
+                  {t("app.fromPrism")}
                 </button>
                 <button className="big" onClick={() => setDialog("serverImport")}>
-                  📦 Готовый сервер
+                  {t("app.readyServer")}
                 </button>
               </div>
             </div>
@@ -266,18 +279,18 @@ export default function App() {
         <SettingsDialog
           onClose={() => setDialog(null)}
           onSaved={(s) => {
-            setSettings(s);
+            applySettings(s);
             refresh();
           }}
         />
       )}
       {dialog === "port" && server && portBusy && (
         <Modal
-          title="Порт занят"
+          title={t("port.title")}
           onClose={() => setDialog(null)}
           footer={
             <>
-              <button onClick={() => setDialog(null)}>Отмена</button>
+              <button onClick={() => setDialog(null)}>{t("common.cancel")}</button>
               {portBusy.suggest > 0 && (
                 <button
                   className="primary"
@@ -293,29 +306,23 @@ export default function App() {
                     start(server);
                   }}
                 >
-                  Запустить на порту {portBusy.suggest}
+                  {t("port.startOn", { port: portBusy.suggest })}
                 </button>
               )}
             </>
           }
         >
           <p>
-            Сервер «{server.name}» не может запуститься: порт <b>{portBusy.port}</b> уже занят{" "}
-            {portBusy.owner ? (
-              <>
-                сервером <b>«{portBusy.owner}»</b>.
-              </>
-            ) : (
-              <>другой программой — например, другим сервером Minecraft или игрой, открытой для сети.</>
-            )}
+            {portBusy.owner
+              ? tx("port.busyByServer", { name: server.name, port: <b>{portBusy.port}</b>, owner: <b>{portBusy.owner}</b> })
+              : tx("port.busyByOther", { name: server.name, port: <b>{portBusy.port}</b> })}
           </p>
           <p>
-            {portBusy.owner ? "Остановите тот сервер и запустите этот снова" : "Закройте ту программу и запустите сервер снова"}
+            {portBusy.owner ? t("port.stopOther") : t("port.closeOther")}
             {portBusy.suggest > 0 && (
               <>
                 {" "}
-                — или запустите этот сервер на порту <b>{portBusy.suggest}</b>. Тогда при подключении к нему к адресу
-                нужно дописать <b>:{portBusy.suggest}</b>.
+                {tx("port.orSwitch", { port: <b>{portBusy.suggest}</b>, suffix: <b>:{portBusy.suggest}</b> })}
               </>
             )}
           </p>
@@ -324,11 +331,11 @@ export default function App() {
 
       {dialog === "eula" && server && (
         <Modal
-          title="Лицензия Minecraft"
+          title={t("eula.title")}
           onClose={() => setDialog(null)}
           footer={
             <>
-              <button onClick={() => setDialog(null)}>Отмена</button>
+              <button onClick={() => setDialog(null)}>{t("common.cancel")}</button>
               <button
                 className="primary"
                 onClick={async () => {
@@ -338,29 +345,28 @@ export default function App() {
                   start(server);
                 }}
               >
-                Принимаю и запускаю
+                {t("eula.accept")}
               </button>
             </>
           }
         >
           <p>
-            Чтобы запустить сервер, нужно согласиться с лицензионным соглашением Minecraft (EULA).
-            <b> Попросите взрослого прочитать его.</b>
+            {t("eula.text")} <b>{t("eula.askAdult")}</b>
           </p>
           <p>
             <button className="link" onClick={() => api.openUrl("https://aka.ms/MinecraftEULA")}>
-              Открыть текст соглашения
+              {t("eula.open")}
             </button>
           </p>
         </Modal>
       )}
       {dialog === "delete" && server && (
         <Modal
-          title="Удалить сервер?"
+          title={t("delete.title")}
           onClose={() => setDialog(null)}
           footer={
             <>
-              <button onClick={() => setDialog(null)}>Отмена</button>
+              <button onClick={() => setDialog(null)}>{t("common.cancel")}</button>
               <button
                 className="danger"
                 onClick={async () => {
@@ -374,32 +380,26 @@ export default function App() {
                   }
                 }}
               >
-                Удалить
+                {t("common.delete")}
               </button>
             </>
           }
         >
           {server.location ? (
-            <p>
-              Сервер «{server.name}» будет убран из списка. Его файлы и мир останутся на месте, в папке{" "}
-              <b>{server.location}</b>.
-            </p>
+            <p>{tx("delete.inPlace", { name: server.name, folder: <b>{server.location}</b> })}</p>
           ) : (
-            <p>
-              Сервер «{server.name}» вместе с миром будет перемещён в корзину. Если передумаете — его можно
-              восстановить из корзины.
-            </p>
+            <p>{t("delete.toTrash", { name: server.name })}</p>
           )}
         </Modal>
       )}
       {dialog === "exit" && (
         <Modal
-          title="Серверы ещё работают"
+          title={t("exit.title")}
           onClose={() => !exiting && setDialog(null)}
           footer={
             <>
               <button disabled={exiting} onClick={() => setDialog(null)}>
-                Не выходить
+                {t("exit.stay")}
               </button>
               <button
                 className="primary"
@@ -409,12 +409,12 @@ export default function App() {
                   api.stopAllAndExit();
                 }}
               >
-                {exiting ? "Сохраняю миры…" : "Остановить серверы и выйти"}
+                {exiting ? t("exit.saving") : t("exit.stopAndExit")}
               </button>
             </>
           }
         >
-          <p>Перед выходом серверы нужно остановить, чтобы миры сохранились.</p>
+          <p>{t("exit.text")}</p>
         </Modal>
       )}
     </div>

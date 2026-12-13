@@ -2,6 +2,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { api, describe, errText, Loader, LOADER_TITLE, McVersion, ServerAnalysis, ServerInfo } from "../api";
+import { t } from "../i18n";
 import { Field, MemorySlider, Modal, Spinner, Toggle } from "./ui";
 
 const LOADERS: Loader[] = ["vanilla", "fabric", "forge", "neoforge", "quilt"];
@@ -63,7 +64,7 @@ export function ServerImportDialog(props: {
     if (typeof dir === "string") analyze(dir);
   };
   const pickZip = async () => {
-    const file = await open({ filters: [{ name: "Архив сервера", extensions: ["zip"] }] });
+    const file = await open({ filters: [{ name: t("serverImport.archive"), extensions: ["zip"] }] });
     if (typeof file === "string") analyze(file);
   };
 
@@ -93,40 +94,40 @@ export function ServerImportDialog(props: {
 
   return (
     <Modal
-      title="Готовый сервер из папки или архива"
+      title={t("serverImport.title")}
       onClose={props.onClose}
       wide
       footer={
         <>
           <button onClick={props.onClose} disabled={busy}>
-            Отмена
+            {t("common.cancel")}
           </button>
           <button className="primary" disabled={!canImport} onClick={doImport}>
-            {busy ? <Spinner /> : "Добавить сервер"}
+            {busy ? <Spinner /> : t("serverImport.add")}
           </button>
         </>
       }
     >
       <p className="muted">
-        Выберите папку с сервером или архив .zip — например, «Server Pack», скачанный с CurseForge.
+        {t("serverImport.intro")}
       </p>
       <div className="row">
-        <button onClick={pickFolder}>📁 Папка…</button>
-        <button onClick={pickZip}>📦 Архив .zip…</button>
+        <button onClick={pickFolder}>{t("serverImport.folder")}</button>
+        <button onClick={pickZip}>{t("serverImport.zip")}</button>
         <input
           value={path}
-          placeholder="или вставьте путь"
+          placeholder={t("serverImport.pastePath")}
           onChange={(e) => setPath(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && analyze(path)}
         />
         <button onClick={() => analyze(path)} disabled={!path.trim() || analyzing}>
-          Проверить
+          {t("serverImport.check")}
         </button>
       </div>
 
       {analyzing && (
         <div className="analyzing">
-          <Spinner /> Смотрю, что за сервер…
+          <Spinner /> {t("serverImport.analyzing")}
         </div>
       )}
 
@@ -134,15 +135,15 @@ export function ServerImportDialog(props: {
         <div style={{ marginTop: 14 }}>
           <div className="summary">
             <div>
-              <b>{mc ? describe({ mcVersion: mc, loader, loaderVersion: loaderVersion || null }) : "Версия не определена"}</b>{" "}
+              <b>{mc ? describe({ mcVersion: mc, loader, loaderVersion: loaderVersion || null }) : t("serverImport.unknownVersion")}</b>{" "}
               <button className="link" onClick={() => setEditVersions(!editVersions)}>
-                {editVersions ? "скрыть" : "изменить"}
+                {editVersions ? t("common.hide") : t("common.change")}
               </button>
             </div>
             <div>
-              {analysis.modCount > 0 ? `Модов: ${analysis.modCount}` : "Без модов"}
-              {analysis.hasWorld ? " · есть мир" : " · мир создастся при первом запуске"}
-              {analysis.kind === "dir" && analysis.ready ? " · всё установлено" : " · загрузчик установится автоматически"}
+              {analysis.modCount > 0 ? t("common.modCount", { n: analysis.modCount }) : t("common.noMods")}
+              {" · "}{analysis.hasWorld ? t("serverImport.hasWorld") : t("serverImport.noWorld")}
+              {" · "}{analysis.kind === "dir" && analysis.ready ? t("serverImport.ready") : t("serverImport.needsLoader")}
             </div>
             {analysis.warnings.map((w) => (
               <div key={w} className="warn small">
@@ -150,71 +151,71 @@ export function ServerImportDialog(props: {
               </div>
             ))}
             {props.advanced && analysis.notes.length > 0 && (
-              <div className="muted small">Найдено: {analysis.notes.join("; ")}</div>
+              <div className="muted small">{t("serverImport.found", { notes: analysis.notes.join("; ") })}</div>
             )}
           </div>
 
           {editVersions && (
             <div className="form-grid">
-              <Field label="Версия Minecraft">
-                <input list="mc-versions" value={mc} onChange={(e) => setMc(e.target.value)} placeholder="например, 1.20.1" />
+              <Field label={t("common.mcVersion")}>
+                <input list="mc-versions" value={mc} onChange={(e) => setMc(e.target.value)} placeholder={t("serverImport.mcPlaceholder")} />
                 <datalist id="mc-versions">
                   {versions.map((v) => (
                     <option key={v.id} value={v.id} />
                   ))}
                 </datalist>
               </Field>
-              <Field label="Загрузчик">
+              <Field label={t("serverImport.loader")}>
                 <select value={loader} onChange={(e) => setLoader(e.target.value as Loader)}>
                   {LOADERS.map((l) => (
                     <option key={l} value={l}>
-                      {l === "vanilla" ? "Без модов (Vanilla)" : LOADER_TITLE[l]}
+                      {l === "vanilla" ? t("serverImport.vanilla") : LOADER_TITLE[l]}
                     </option>
                   ))}
                 </select>
               </Field>
               {loader !== "vanilla" && (
-                <Field label={`Версия ${LOADER_TITLE[loader]}`} hint="Пусто — рекомендуемая.">
+                <Field label={t("common.loaderVersion", { loader: LOADER_TITLE[loader] })} hint={t("serverImport.emptyRecommended")}>
                   <input value={loaderVersion} onChange={(e) => setLoaderVersion(e.target.value)} />
                 </Field>
               )}
             </div>
           )}
 
-          <Field label="Название сервера">
+          <Field label={t("common.serverName")}>
             <input value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
 
           {analysis.kind === "dir" && (
             <Field
-              label="Где хранить файлы"
+              label={t("serverImport.where")}
               hint={
                 inPlace
-                  ? "Лаунчер будет запускать сервер прямо из этой папки. При удалении из лаунчера файлы останутся."
-                  : "В папку лаунчера попадёт копия; исходная папка останется как есть."
+                  ? t("serverImport.inPlaceHint")
+                  : t("serverImport.copyHint")
               }
             >
               <div className="segmented">
                 <button className={!inPlace ? "active" : ""} onClick={() => setInPlace(false)}>
-                  Скопировать в лаунчер
+                  {t("serverImport.copy")}
                 </button>
                 <button className={inPlace ? "active" : ""} onClick={() => setInPlace(true)}>
-                  Оставить на месте
+                  {t("serverImport.inPlace")}
                 </button>
               </div>
             </Field>
           )}
 
           <Field
-            label="Память для сервера"
-            hint={analysis.packMemory ? `Сборка рекомендует ${Math.round(analysis.packMemory / 1024)} ГБ.` : undefined}
+            label={t("common.memory")}
+            hint={analysis.packMemory ? t("serverImport.packMemory", { gb: Math.round(analysis.packMemory / 1024) }) : undefined}
           >
             <MemorySlider value={memory} onChange={setMemory} />
           </Field>
 
           {props.advanced && analysis.packJvmArgs && (
-            <Field label="Аргументы JVM из сборки" hint={analysis.packJvmArgs}>
-              <Toggle checked={useJvmArgs} onChange={setUseJvmArgs} label="Использовать (можно поменять потом)" />
+            <Field label={t("serverImport.packJvm")} hint={analysis.packJvmArgs}>
+              <Toggle checked={useJvmArgs} onChange={setUseJvmArgs} label={t("serverImport.useJvm")} />
             </Field>
           )}
         </div>

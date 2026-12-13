@@ -70,7 +70,7 @@ pub fn server_path(base: &Path, id: &str) -> PathBuf {
 pub fn load(base: &Path, id: &str) -> Result<ServerConfig> {
     let path = server_root(base, id).join(CONFIG_FILE);
     let text = std::fs::read_to_string(&path)
-        .with_context(|| format!("Сервер «{id}» не найден"))?;
+        .with_context(|| t!("servers.notFound", id = id))?;
     Ok(serde_json::from_str(&text)?)
 }
 
@@ -101,7 +101,7 @@ pub fn list_ids(base: &Path) -> Vec<String> {
 /// Create the folder of a new server with a unique id.
 pub fn create(base: &Path, mut cfg: ServerConfig) -> Result<String> {
     std::fs::create_dir_all(base)
-        .with_context(|| format!("Не удалось создать папку {}", base.display()))?;
+        .with_context(|| t!("servers.createDirFailed", path = base.display()))?;
     let stem = crate::util::slug(&cfg.name);
     let mut id = stem.clone();
     let mut n = 2;
@@ -239,6 +239,63 @@ pub fn write_default_properties(dir: &Path, cfg: &ServerConfig) -> Result<()> {
     write_properties(dir, &v)
 }
 
+// ---------- custom icon ----------
+
+/// The launcher's copy of a custom server icon, next to mcsrv.json.
+pub const ICON_FILE: &str = "icon.png";
+/// `icon` value of a server that uses ICON_FILE instead of a built-in block icon.
+pub const CUSTOM_ICON: &str = "custom";
+
+/// Any picture → 64×64 PNG (the size Minecraft wants for server-icon.png).
+fn icon_from_picture(picture: &Path) -> Result<image::DynamicImage> {
+    let img = image::open(picture).map_err(|e| anyhow!(t!("icon.loadFailed", error = e)))?;
+    // Small pixel art stays crisp; photos are scaled smoothly.
+    let filter = if img.width() < 64 || img.height() < 64 {
+        image::imageops::FilterType::Nearest
+    } else {
+        image::imageops::FilterType::Lanczos3
+    };
+    Ok(img.resize_to_fill(64, 64, filter))
+}
+
+/// Use a picture as the server icon: in the launcher and in Minecraft's server list
+/// (server-icon.png; an existing one is kept once as server-icon.png.bak).
+pub fn set_custom_icon(base: &Path, id: &str, picture: &Path) -> Result<()> {
+    let icon = icon_from_picture(picture)?;
+    icon.save_with_format(server_root(base, id).join(ICON_FILE), image::ImageFormat::Png)?;
+    let dir = server_path(base, id);
+    if dir.is_dir() {
+        let target = dir.join("server-icon.png");
+        let backup = dir.join("server-icon.png.bak");
+        if target.is_file() && !backup.exists() {
+            std::fs::copy(&target, &backup)?;
+        }
+        icon.save_with_format(&target, image::ImageFormat::Png)?;
+    }
+    let mut cfg = load(base, id)?;
+    cfg.icon = CUSTOM_ICON.into();
+    save(base, id, &cfg)
+}
+
+/// Take the server's own server-icon.png as the launcher icon (imported packs often have one).
+pub fn adopt_server_icon(base: &Path, id: &str) -> bool {
+    let src = server_path(base, id).join("server-icon.png");
+    src.is_file()
+        && icon_from_picture(&src)
+            .and_then(|i| Ok(i.save_with_format(server_root(base, id).join(ICON_FILE), image::ImageFormat::Png)?))
+            .is_ok()
+}
+
+/// The custom icon as a data: URL for the UI.
+pub fn icon_data(base: &Path, id: &str, cfg: &ServerConfig) -> Option<String> {
+    use base64::Engine;
+    if cfg.icon != CUSTOM_ICON {
+        return None;
+    }
+    let bytes = std::fs::read(server_root(base, id).join(ICON_FILE)).ok()?;
+    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
 // ---------- worlds ----------
 
 #[derive(Serialize, Clone)]
@@ -297,23 +354,23 @@ const NOT_WORLDS: &[&str] = &[
 pub fn validate_world_name(name: &str) -> Result<String> {
     let name = name.trim();
     if name.is_empty() {
-        bail!("Введите название мира");
+        bail!(t!("world.enterName"));
     }
     if name.chars().count() > 64 {
-        bail!("Слишком длинное название мира");
+        bail!(t!("world.tooLong"));
     }
     if name.starts_with('.') || name.ends_with('.') {
-        bail!("Название мира не может начинаться или заканчиваться точкой");
+        bail!(t!("world.dot"));
     }
     if let Some(c) = name.chars().find(|c| r#"/\:*?"<>|"#.contains(*c) || c.is_control()) {
-        bail!("В названии мира нельзя использовать символ «{c}»");
+        bail!(t!("world.badChar", char = c));
     }
     let upper = name.to_ascii_uppercase();
     let stem = upper.split('.').next().unwrap_or("");
     let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&stem)
         || ((stem.starts_with("COM") || stem.starts_with("LPT")) && stem.len() == 4);
     if reserved || NOT_WORLDS.iter().any(|n| n.eq_ignore_ascii_case(name)) {
-        bail!("Это название занято — выберите другое");
+        bail!(t!("world.taken"));
     }
     Ok(name.to_string())
 }
@@ -327,7 +384,7 @@ pub fn select_world(dir: &Path, name: &str, seed: Option<&str>) -> Result<String
     if !exists && world_dir.exists() {
         let empty = std::fs::read_dir(&world_dir).map(|mut rd| rd.next().is_none()).unwrap_or(false);
         if !empty {
-            bail!("Папка «{name}» уже есть, но в ней нет мира — выберите другое название");
+            bail!(t!("world.folderExists", name = name));
         }
     }
     let mut values = vec![("level-name".to_string(), name.clone())];
@@ -383,7 +440,7 @@ pub fn list_mods(dir: &Path) -> Vec<ModEntry> {
 
 fn check_mod_name(file: &str) -> Result<()> {
     if file.contains(['/', '\\']) || file.contains("..") {
-        bail!("Недопустимое имя файла");
+        bail!(t!("mods.badFileName"));
     }
     Ok(())
 }
@@ -408,7 +465,7 @@ pub fn set_mod_enabled(dir: &Path, file: &str, enabled: bool) -> Result<String> 
 pub fn remove_mod(dir: &Path, file: &str) -> Result<()> {
     check_mod_name(file)?;
     let path = dir.join("mods").join(file);
-    trash::delete(&path).map_err(|e| anyhow!("Не удалось удалить {file}: {e}"))
+    trash::delete(&path).map_err(|e| anyhow!(t!("mods.deleteFailed", file = file, error = e)))
 }
 
 pub fn add_mods(dir: &Path, files: &[String]) -> Result<usize> {
