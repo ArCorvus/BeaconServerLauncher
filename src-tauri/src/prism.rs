@@ -562,7 +562,7 @@ mod real_tests {
         let Ok(path) = std::env::var("MCSRV_PRISM") else { return };
         let (root, how) = detect(Some(&path)).expect("Prism not found");
         println!("Prism: {} ({how})", root.display());
-        let http = reqwest::Client::builder().user_agent("mcsrv-launcher/test").build().unwrap();
+        let http = reqwest::Client::builder().user_agent("BeaconServerLauncher/test").build().unwrap();
         for i in list_instances(&root) {
             println!("- {} | {:?} {:?} {:?} | mods {}", i.name, i.mc_version, i.loader, i.loader_version, i.mod_count);
             if i.mod_count == 0 {

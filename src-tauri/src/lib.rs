@@ -1,4 +1,4 @@
-//! MC Server Launcher: a local Minecraft server launcher (in the spirit of Prism Launcher).
+//! BeaconServerLauncher: a local Minecraft server launcher (in the spirit of Prism Launcher).
 
 #[macro_use]
 mod i18n;
@@ -17,7 +17,7 @@ mod settings;
 mod util;
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 
@@ -52,6 +52,28 @@ impl AppState {
     }
 }
 
+/// App identifier used before the rename to BeaconServerLauncher ("MC Server Launcher").
+const OLD_IDENTIFIER: &str = "dev.mcsrv.launcher";
+
+/// Move settings (and downloaded Java) from the folder of the old app identifier,
+/// so that the rename keeps the language, servers folder and so on.
+fn migrate_old_dir(new_dir: &Path) {
+    if new_dir.exists() {
+        return;
+    }
+    let Some(old_dir) = new_dir.parent().map(|p| p.join(OLD_IDENTIFIER)) else {
+        return;
+    };
+    if !old_dir.is_dir() || std::fs::rename(&old_dir, new_dir).is_ok() {
+        return;
+    }
+    // The old folder may be in use: copy at least the settings.
+    let old_settings = old_dir.join("settings.json");
+    if old_settings.is_file() && std::fs::create_dir_all(new_dir).is_ok() {
+        let _ = std::fs::copy(old_settings, new_dir.join("settings.json"));
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -64,12 +86,16 @@ pub fn run() {
                 Some(dir) => (dir.clone(), dir.clone()),
                 None => (app.path().app_config_dir()?, app.path().app_data_dir()?),
             };
+            if portable_data.is_none() {
+                migrate_old_dir(&config_dir);
+                migrate_old_dir(&data_dir);
+            }
             std::fs::create_dir_all(&config_dir)?;
             std::fs::create_dir_all(&data_dir)?;
             let settings = settings::Settings::load(&config_dir.join("settings.json"));
             i18n::set_language(settings.language.as_deref());
             let http = reqwest::Client::builder()
-                .user_agent(concat!("mcsrv-launcher/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!("BeaconServerLauncher/", env!("CARGO_PKG_VERSION")))
                 .build()?;
             // The window is created here (not from tauri.conf.json) so that in portable
             // mode the WebView keeps its own data next to the executable as well.

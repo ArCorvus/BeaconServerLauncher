@@ -2,7 +2,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, describe, errText, ServerInfo, SettingsView, Status } from "./api";
-import { BlockIcon, ServerIcon } from "./components/BlockIcon";
+import { ServerIcon } from "./components/BlockIcon";
 import { CreateDialog } from "./components/CreateDialog";
 import { ImportDialog } from "./components/ImportDialog";
 import { ServerImportDialog } from "./components/ServerImportDialog";
@@ -10,6 +10,7 @@ import { ServerView } from "./components/ServerView";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Modal } from "./components/ui";
 import { setLanguage, t, tx } from "./i18n";
+import logo from "./assets/logo.png";
 import "./App.css";
 
 type Dialog = null | "create" | "import" | "serverImport" | "settings" | "eula" | "exit" | "delete" | "port";
@@ -178,8 +179,10 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <BlockIcon name="grass" size={26} />
-          <span>MC Server Launcher</span>
+          <img className="pixel" src={logo} width={28} height={28} alt="" />
+          <span className="brand-name">
+            Beacon<span className="brand-sub">ServerLauncher</span>
+          </span>
           <AppVersion />
         </div>
         <div className="topbar-actions">
@@ -238,7 +241,7 @@ export default function App() {
             />
           ) : (
             <div className="welcome">
-              <BlockIcon name="grass" size={96} />
+              <img className="pixel" src={logo} width={96} height={96} alt="" />
               <h1>{t("app.welcomeTitle")}</h1>
               <p className="muted">{t("app.welcomeText")}</p>
               <div className="row center">

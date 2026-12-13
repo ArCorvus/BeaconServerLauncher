@@ -1,8 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "MC Server Launcher",
+  "productName": "BeaconServerLauncher",
+  "mainBinaryName": "BeaconServerLauncher",
   "version": "0.1.0",
-  "identifier": "dev.mcsrv.launcher",
+  "identifier": "dev.beacon.launcher",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +13,7 @@
   "app": {
     "windows": [
       {
-        "title": "MC Server Launcher",
+        "title": "BeaconServerLauncher",
         "width": 1180,
         "height": 760,
         "minWidth": 900,

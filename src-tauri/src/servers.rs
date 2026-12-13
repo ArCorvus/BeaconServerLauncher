@@ -135,7 +135,7 @@ pub fn accept_eula(dir: &Path) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     std::fs::write(
         dir.join("eula.txt"),
-        "# Accepted in MC Server Launcher: https://aka.ms/MinecraftEULA\neula=true\n",
+        "# Accepted in BeaconServerLauncher: https://aka.ms/MinecraftEULA\neula=true\n",
     )?;
     Ok(())
 }
