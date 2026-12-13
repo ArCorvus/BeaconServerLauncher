@@ -1,3 +1,4 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, describe, errText, ServerInfo, SettingsView, Status } from "./api";
@@ -179,6 +180,7 @@ export default function App() {
         <div className="brand">
           <BlockIcon name="grass" size={26} />
           <span>MC Server Launcher</span>
+          <AppVersion />
         </div>
         <div className="topbar-actions">
           <button className="primary" onClick={() => setDialog("create")}>
@@ -419,4 +421,13 @@ export default function App() {
       )}
     </div>
   );
+}
+
+/** Launcher version (from tauri.conf.json), shown next to the title. */
+function AppVersion() {
+  const [version, setVersion] = useState("");
+  useEffect(() => {
+    getVersion().then(setVersion).catch(() => {});
+  }, []);
+  return version ? <span className="brand-version">v{version}</span> : null;
 }

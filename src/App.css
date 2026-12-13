@@ -229,6 +229,14 @@ input:disabled {
   font-weight: 700;
   font-size: 16px;
 }
+.brand-version {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: -4px;
+  align-self: flex-end;
+  padding-bottom: 2px;
+}
 .topbar-actions {
   display: flex;
   gap: 8px;
