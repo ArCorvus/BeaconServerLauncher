@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 import { api, errText, Loader, LOADER_TITLE, LoaderVersions, McVersion, ServerInfo } from "../api";
 import { t } from "../i18n";
 import { IconPicker } from "./IconPicker";
-import { Field, MemorySlider, Modal, Spinner } from "./ui";
+import { Field, MemorySlider, Modal, MoreToggle, Spinner } from "./ui";
 
-export function CreateDialog(props: { advanced: boolean; onClose: () => void; onCreated: (s: ServerInfo) => void }) {
+export function CreateDialog(props: { onClose: () => void; onCreated: (s: ServerInfo) => void }) {
+  const [more, setMore] = useState(false);
   const [name, setName] = useState(() => t("create.defaultName"));
   const [icon, setIcon] = useState("grass");
   const [iconFile, setIconFile] = useState<string | null>(null);
@@ -51,9 +52,7 @@ export function CreateDialog(props: { advanced: boolean; onClose: () => void; on
 
   useEffect(() => setMemory(loader === "vanilla" ? 2048 : 4096), [loader]);
 
-  const loaders: Loader[] = props.advanced
-    ? ["vanilla", "fabric", "forge", "neoforge", "quilt"]
-    : ["vanilla", "fabric", "forge", "neoforge"];
+  const loaders: Loader[] = ["vanilla", "fabric", "forge", "neoforge", "quilt"];
   const unsupported = loader !== "vanilla" && !lvLoading && lv !== null && lv.versions.length === 0;
   const canCreate = !!name.trim() && !!mc && !busy && !unsupported && !lvLoading;
 
@@ -125,7 +124,7 @@ export function CreateDialog(props: { advanced: boolean; onClose: () => void; on
           ) : (
             <Spinner />
           )}
-          {props.advanced && (
+          {more && (
             <label className="check">
               <input type="checkbox" checked={snapshots} onChange={(e) => setSnapshots(e.target.checked)} />
               {t("create.snapshots")}
@@ -153,7 +152,7 @@ export function CreateDialog(props: { advanced: boolean; onClose: () => void; on
             <div className="warn">
               {t("create.unsupported", { loader: LOADER_TITLE[loader], mc })}
             </div>
-          ) : props.advanced && lv ? (
+          ) : more && lv ? (
             <select value={loaderVersion} onChange={(e) => setLoaderVersion(e.target.value)}>
               <option value="">{t("create.recommendedOption", { version: lv.recommended ?? "—" })}</option>
               {lv.versions.map((v) => (
@@ -170,6 +169,7 @@ export function CreateDialog(props: { advanced: boolean; onClose: () => void; on
       <Field label={t("common.memory")} hint={t("create.memoryHint")}>
         <MemorySlider value={memory} onChange={setMemory} />
       </Field>
+      <MoreToggle open={more} onToggle={() => setMore(!more)} />
       {error && <div className="error">{error}</div>}
     </Modal>
   );

@@ -3,12 +3,11 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { api, describe, errText, Loader, LOADER_TITLE, McVersion, ServerAnalysis, ServerInfo } from "../api";
 import { t } from "../i18n";
-import { Field, MemorySlider, Modal, Spinner, Toggle } from "./ui";
+import { Field, MemorySlider, Modal, MoreToggle, Spinner, Toggle } from "./ui";
 
 const LOADERS: Loader[] = ["vanilla", "fabric", "forge", "neoforge", "quilt"];
 
 export function ServerImportDialog(props: {
-  advanced: boolean;
   onClose: () => void;
   onImported: (s: ServerInfo) => void;
 }) {
@@ -27,6 +26,7 @@ export function ServerImportDialog(props: {
   const [inPlace, setInPlace] = useState(false);
   const [useJvmArgs, setUseJvmArgs] = useState(false);
   const [editVersions, setEditVersions] = useState(false);
+  const [more, setMore] = useState(false);
   const [versions, setVersions] = useState<McVersion[]>([]);
 
   const analyze = async (p: string) => {
@@ -150,7 +150,7 @@ export function ServerImportDialog(props: {
                 {w}
               </div>
             ))}
-            {props.advanced && analysis.notes.length > 0 && (
+            {more && analysis.notes.length > 0 && (
               <div className="muted small">{t("serverImport.found", { notes: analysis.notes.join("; ") })}</div>
             )}
           </div>
@@ -213,7 +213,10 @@ export function ServerImportDialog(props: {
             <MemorySlider value={memory} onChange={setMemory} />
           </Field>
 
-          {props.advanced && analysis.packJvmArgs && (
+          {(analysis.notes.length > 0 || !!analysis.packJvmArgs) && (
+            <MoreToggle open={more} onToggle={() => setMore(!more)} />
+          )}
+          {more && analysis.packJvmArgs && (
             <Field label={t("serverImport.packJvm")} hint={analysis.packJvmArgs}>
               <Toggle checked={useJvmArgs} onChange={setUseJvmArgs} label={t("serverImport.useJvm")} />
             </Field>

@@ -15,6 +15,17 @@ export interface ServerInfo {
   javaPath?: string | null;
   javaMajor?: number | null;
   jvmArgs: string;
+  /** -Xms in MB; empty means automatic. */
+  minMemoryMb?: number | null;
+  /** -XX:PermSize in MB (Java 7 and older only). */
+  permGenMb?: number | null;
+  serverArgs?: string;
+  /** NAME=value per line. */
+  envVars?: string;
+  preLaunch?: string;
+  wrapper?: string;
+  postExit?: string;
+  autoRestart?: boolean;
   installed: boolean;
   installError?: string | null;
   source?: string | null;
@@ -64,7 +75,6 @@ export interface LoaderVersions {
 export interface Settings {
   serversDir?: string | null;
   prismPath?: string | null;
-  advancedMode: boolean;
   /** UI language code; empty means English. */
   language?: string | null;
   /** Switch to the console tab when a server starts. */
@@ -168,6 +178,27 @@ export interface ServerPatch {
   javaPath?: string;
   jvmArgs?: string;
   icon?: string;
+  /** 0 means automatic. */
+  minMemoryMb?: number;
+  /** 0 means not set. */
+  permGenMb?: number;
+  serverArgs?: string;
+  envVars?: string;
+  preLaunch?: string;
+  wrapper?: string;
+  postExit?: string;
+  autoRestart?: boolean;
+  port?: number;
+}
+
+/** How the server will be launched with the saved settings. */
+export interface LaunchPreview {
+  java?: string | null;
+  javaVersion?: string | null;
+  javaAuto: boolean;
+  javaRequired?: number | null;
+  command?: string | null;
+  error?: string | null;
 }
 
 export const api = {
@@ -200,6 +231,8 @@ export const api = {
   getSettings: () => invoke<SettingsView>("get_settings"),
   saveSettings: (settings: Settings) => invoke<SettingsView>("save_settings", { settings }),
   listJava: () => invoke<JavaRuntime[]>("list_java"),
+  checkJava: (path: string) => invoke<JavaRuntime>("check_java", { path }),
+  launchPreview: (id: string) => invoke<LaunchPreview>("launch_preview", { id }),
   prismInstances: () => invoke<InstanceInfo[]>("prism_instances"),
   prismAnalyze: (instance: string) => invoke<Analysis>("prism_analyze", { instance }),
   prismImport: (req: ImportRequest) => invoke<ServerInfo>("prism_import", { req }),

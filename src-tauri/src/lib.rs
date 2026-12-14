@@ -6,6 +6,7 @@ mod commands;
 mod error;
 mod install;
 mod java;
+mod launch;
 mod loaders;
 mod modmeta;
 mod mojang;
@@ -142,6 +143,8 @@ pub fn run() {
             commands::start_server,
             commands::stop_server,
             commands::kill_server,
+            commands::launch_preview,
+            commands::check_java,
             commands::send_command,
             commands::get_log,
             commands::accept_eula,

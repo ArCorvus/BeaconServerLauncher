@@ -28,7 +28,6 @@ export function SettingsDialog(props: { onClose: () => void; onSaved: (s: Settin
       const saved = await api.saveSettings({
         serversDir: s.serversDir || null,
         prismPath: s.prismPath || null,
-        advancedMode: s.advancedMode,
         language: s.language || null,
         openConsoleOnStart: s.openConsoleOnStart,
       });
@@ -72,11 +71,6 @@ export function SettingsDialog(props: { onClose: () => void; onSaved: (s: Settin
             hint={s.portableDir ? t("settings.portable", { path: s.portableDir }) : undefined}
           >
             <div className="toggles">
-              <Toggle
-                checked={s.advancedMode}
-                onChange={(v) => setS({ ...s, advancedMode: v })}
-                label={t("settings.advanced")}
-              />
               <Toggle
                 checked={s.openConsoleOnStart}
                 onChange={(v) => setS({ ...s, openConsoleOnStart: v })}

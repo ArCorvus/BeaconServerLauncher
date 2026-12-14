@@ -1,15 +1,18 @@
 //! Commands invoked by the UI.
 
-use anyhow::anyhow;
+use anyhow::{anyhow, bail};
 use serde::{Deserialize, Serialize};
+use std::future::Future;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, State};
+use std::pin::Pin;
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::error::CmdResult;
 use crate::install::{self, Progress};
 use crate::loaders::{self, LoaderKind, LoaderVersions};
-use crate::runner::Status;
+use crate::launch::{self, HookKind};
+use crate::runner::{ExitInfo, StartSpec, Status, MAX_RESTARTS};
 use crate::servers::{self, ModEntry, ServerConfig};
 use crate::settings::{self, Settings};
 use crate::{java, mojang, prism, server_import, AppState};
@@ -134,6 +137,18 @@ pub struct ServerPatch {
     pub java_path: Option<String>,
     pub jvm_args: Option<String>,
     pub icon: Option<String>,
+    /// -Xms in MB; 0 means automatic.
+    pub min_memory_mb: Option<u32>,
+    /// -XX:PermSize in MB; 0 means not set.
+    pub perm_gen_mb: Option<u32>,
+    pub server_args: Option<String>,
+    pub env_vars: Option<String>,
+    pub pre_launch: Option<String>,
+    pub wrapper: Option<String>,
+    pub post_exit: Option<String>,
+    pub auto_restart: Option<bool>,
+    /// server-port in server.properties.
+    pub port: Option<u16>,
 }
 
 #[tauri::command]
@@ -154,6 +169,29 @@ pub fn update_server(state: State<'_, AppState>, id: String, patch: ServerPatch)
     }
     if let Some(i) = patch.icon {
         cfg.icon = i;
+    }
+    if let Some(m) = patch.min_memory_mb {
+        cfg.min_memory_mb = (m > 0).then_some(m.clamp(128, 65536));
+    }
+    if let Some(p) = patch.perm_gen_mb {
+        cfg.perm_gen_mb = (p > 0).then_some(p.clamp(32, 4096));
+    }
+    for (field, value) in [
+        (&mut cfg.server_args, patch.server_args),
+        (&mut cfg.env_vars, patch.env_vars),
+        (&mut cfg.pre_launch, patch.pre_launch),
+        (&mut cfg.wrapper, patch.wrapper),
+        (&mut cfg.post_exit, patch.post_exit),
+    ] {
+        if let Some(v) = value {
+            *field = v.trim().to_string();
+        }
+    }
+    if let Some(r) = patch.auto_restart {
+        cfg.auto_restart = r;
+    }
+    if let Some(port) = patch.port.filter(|p| *p > 0) {
+        servers::write_properties(&servers::server_path(&base, &id), &[("server-port".into(), port.to_string())])?;
     }
     servers::save(&base, &id, &cfg)?;
     Ok(server_info(&state, &base, &id, local_ip().as_deref())?)
@@ -181,44 +219,185 @@ pub fn delete_server(state: State<'_, AppState>, id: String) -> CmdResult<()> {
 
 #[tauri::command]
 pub async fn start_server(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    state.runner.reset_restarts(&id);
+    launch_server(app, id).await?;
+    Ok(())
+}
+
+/// Java for a server: the one chosen by the user, or a suitable one (downloaded if needed).
+/// Also returns its major version when known.
+async fn resolve_java(
+    state: &AppState,
+    app: &AppHandle,
+    id: &str,
+    cfg: &ServerConfig,
+) -> anyhow::Result<(PathBuf, Option<u32>)> {
+    if let Some(custom) = cfg.java_path.as_deref().filter(|j| !j.trim().is_empty()) {
+        let path = PathBuf::from(custom);
+        let probe = path.clone();
+        let runtime = tokio::task::spawn_blocking(move || java::runtime_at(&probe)).await?;
+        return match runtime {
+            Some(r) => Ok((PathBuf::from(r.path), Some(r.major))),
+            None => bail!(t!("launch.javaMissing", path = custom)),
+        };
+    }
+    let major = match cfg.java_major {
+        Some(m) => m,
+        None => mojang::version_info(state, &cfg.mc_version).await?.java_major,
+    };
+    let path = java::ensure(state, major, &Progress::new(app.clone(), id.to_string())).await?;
+    Ok((path, Some(major)))
+}
+
+/// Start a server: pre-launch command, the process itself, and on exit the post-exit
+/// command and the automatic restart. Boxed because the restart calls it again.
+fn launch_server(app: AppHandle, id: String) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>> {
+    Box::pin(async move {
+        let state = app.state::<AppState>();
+        let base = state.servers_dir();
+        let cfg = servers::load(&base, &id)?;
+        if state.installing.lock().unwrap().contains(&id) {
+            return Err(anyhow!(t!("err.stillInstalling")).into());
+        }
+        if !cfg.installed {
+            return Err(anyhow!(t!("err.notInstalled")).into());
+        }
+        let dir = servers::server_path(&base, &id);
+        if !servers::eula_accepted(&dir) {
+            return Err(anyhow!("EULA_REQUIRED").into());
+        }
+        if state.runner.is_running(&id) {
+            bail!(t!("runner.alreadyRunning"));
+        }
+        let (java, java_major) = resolve_java(&state, &app, &id, &cfg).await?;
+        check_port(&state, &base, &id, &dir)?;
+        let (program, args) = launch::command_line(&cfg, &java, java_major, loaders::detect_launch(&dir)?);
+        let vars = launch::variables(&id, &cfg, &dir, &java, port_of(&dir));
+        let env = launch::env_vars(&cfg.env_vars);
+        if !cfg.pre_launch.trim().is_empty() {
+            let code = launch::run_hook(&state.runner, &app, &id, HookKind::PreLaunch, &cfg.pre_launch, &vars, &env, &dir).await?;
+            if code != Some(0) {
+                bail!(t!("launch.preLaunchFailed", code = code.map(|c| c.to_string()).unwrap_or_else(|| "?".into())));
+            }
+        }
+        let on_exit = {
+            let (app, id, dir, env) = (app.clone(), id.clone(), dir.clone(), env.clone());
+            let (post_exit, auto_restart) = (cfg.post_exit.clone(), cfg.auto_restart);
+            Box::new(move |info: ExitInfo| {
+                tauri::async_runtime::spawn(after_exit(app, id, dir, vars, env, post_exit, auto_restart, info));
+            })
+        };
+        state.runner.start(
+            app.clone(),
+            id,
+            StartSpec { program, args, cwd: dir, env, on_exit: Some(on_exit) },
+        )?;
+        Ok(())
+    })
+}
+
+/// After the server process has exited: post-exit command, then the automatic restart.
+async fn after_exit(
+    app: AppHandle,
+    id: String,
+    dir: PathBuf,
+    mut vars: Vec<(String, String)>,
+    env: Vec<(String, String)>,
+    post_exit: String,
+    auto_restart: bool,
+    info: ExitInfo,
+) {
+    let state = app.state::<AppState>();
+    let log = |line: String| state.runner.log(&app, &id, format!("{} {line}", t!("log.tag")));
+    if !post_exit.trim().is_empty() {
+        let code = info.code.map(|c| c.to_string()).unwrap_or_default();
+        vars.push(("INST_EXIT_CODE".into(), code));
+        if let Err(e) = launch::run_hook(&state.runner, &app, &id, HookKind::PostExit, &post_exit, &vars, &env, &dir).await {
+            log(format!("{e:#}"));
+        }
+    }
+    if !(auto_restart && info.unexpected) {
+        return;
+    }
+    let Some(n) = state.runner.allow_restart(&id) else {
+        log(t!("launch.restartGaveUp", max = MAX_RESTARTS));
+        return;
+    };
+    const DELAY: u64 = 10;
+    log(t!("launch.restarting", seconds = DELAY, n = n, max = MAX_RESTARTS));
+    tokio::time::sleep(std::time::Duration::from_secs(DELAY)).await;
+    if let Err(e) = launch_server(app.clone(), id.clone()).await {
+        log(t!("launch.restartFailed", error = format!("{e:#}")));
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchPreview {
+    /// Java that will be used; None when it still has to be downloaded.
+    pub java: Option<String>,
+    pub java_version: Option<String>,
+    /// Java chosen automatically (not set by the user).
+    pub java_auto: bool,
+    pub java_required: Option<u32>,
+    /// The full command line, when the server is installed.
+    pub command: Option<String>,
+    pub error: Option<String>,
+}
+
+/// What the launch will look like with the saved settings (nothing is downloaded or started).
+#[tauri::command]
+pub async fn launch_preview(state: State<'_, AppState>, id: String) -> CmdResult<LaunchPreview> {
     let base = state.servers_dir();
     let cfg = servers::load(&base, &id)?;
-    if state.installing.lock().unwrap().contains(&id) {
-        return Err(anyhow!(t!("err.stillInstalling")).into());
-    }
-    if !cfg.installed {
-        return Err(anyhow!(t!("err.notInstalled")).into());
-    }
     let dir = servers::server_path(&base, &id);
-    if !servers::eula_accepted(&dir) {
-        return Err(anyhow!("EULA_REQUIRED").into());
+    let custom = cfg.java_path.clone().filter(|j| !j.trim().is_empty());
+    let required = cfg.java_major;
+    let prism = state.prism_root();
+    let java_dir = state.java_dir();
+    let custom_probe = custom.clone();
+    let runtime = tokio::task::spawn_blocking(move || match custom_probe {
+        Some(p) => java::runtime_at(Path::new(&p)),
+        None => required.and_then(|m| java::pick(&java::discover(prism.as_deref(), &java_dir), m)),
+    })
+    .await?;
+    let mut error = None;
+    if custom.is_some() && runtime.is_none() {
+        error = Some(t!("launch.javaMissing", path = custom.clone().unwrap_or_default()));
     }
-    let java: PathBuf = match cfg.java_path.as_deref().filter(|j| !j.trim().is_empty()) {
-        Some(j) => j.into(),
-        None => {
-            let major = match cfg.java_major {
-                Some(m) => m,
-                None => mojang::version_info(&state, &cfg.mc_version).await?.java_major,
-            };
-            java::ensure(&state, major, &Progress::new(app.clone(), id.clone())).await?
+    let java_path = runtime
+        .as_ref()
+        .map(|r| PathBuf::from(&r.path))
+        .or_else(|| custom.as_ref().map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from(crate::util::java_exe_name()));
+    let major = runtime.as_ref().map(|r| r.major).or(required);
+    let command = match loaders::detect_launch(&dir) {
+        Ok(launch) => {
+            let (program, args) = launch::command_line(&cfg, &java_path, major, launch);
+            Some(launch::display(&program, &args))
+        }
+        Err(e) => {
+            error.get_or_insert(format!("{e:#}"));
+            None
         }
     };
-    check_port(&state, &base, &id, &dir)?;
-    let launch = loaders::detect_launch(&dir)?;
-    let mut args = vec![
-        format!("-Xmx{}M", cfg.memory_mb),
-        format!("-Xms{}M", cfg.memory_mb.min(1024)),
-        "-Dfile.encoding=UTF-8".to_string(),
-        "-Dstdout.encoding=UTF-8".to_string(),
-        "-Dstderr.encoding=UTF-8".to_string(),
-        "-Dsun.stdout.encoding=UTF-8".to_string(),
-        "-Dsun.stderr.encoding=UTF-8".to_string(),
-    ];
-    args.extend(crate::util::split_args(&cfg.jvm_args));
-    args.extend(launch);
-    args.push("nogui".into());
-    state.runner.start(app, id, java, args, dir)?;
-    Ok(())
+    Ok(LaunchPreview {
+        java: runtime.as_ref().map(|r| r.path.clone()),
+        java_version: runtime.map(|r| r.version),
+        java_auto: custom.is_none(),
+        java_required: required,
+        command,
+        error,
+    })
+}
+
+/// Check a Java picked by the user (a java/javaw file).
+#[tauri::command]
+pub async fn check_java(path: String) -> CmdResult<java::JavaRuntime> {
+    let probe = path.clone();
+    tokio::task::spawn_blocking(move || java::runtime_at(Path::new(&probe)))
+        .await?
+        .ok_or_else(|| anyhow!(t!("launch.notJava", path = path)).into())
 }
 
 fn port_of(dir: &Path) -> u16 {
@@ -263,7 +442,7 @@ pub async fn stop_server(app: AppHandle, state: State<'_, AppState>, id: String)
 
 #[tauri::command]
 pub fn kill_server(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    state.runner.kill(&id);
+    state.runner.kill_by_user(&id);
     Ok(())
 }
 

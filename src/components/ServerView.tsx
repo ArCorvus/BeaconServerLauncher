@@ -1,7 +1,7 @@
 // Selected server page: launch, settings, console, mods.
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, describe, errText, JavaRuntime, ModEntry, ServerInfo } from "../api";
+import { api, describe, errText, JavaRuntime, LaunchPreview, ModEntry, ServerInfo } from "../api";
 import { t, tx, LOG_TAGS } from "../i18n";
 import { ServerIcon } from "./BlockIcon";
 import { IconPicker } from "./IconPicker";
@@ -13,7 +13,6 @@ type Tab = "main" | "console" | "mods" | "advanced";
 
 export function ServerView(props: {
   server: ServerInfo;
-  advanced: boolean;
   log: string[];
   progress?: string;
   lastLogAt?: number;
@@ -28,9 +27,6 @@ export function ServerView(props: {
   const busy = s.status === "starting" || s.status === "stopping";
   const live = s.status !== "stopped";
 
-  useEffect(() => {
-    if (!props.advanced && tab === "advanced") setTab("main");
-  }, [props.advanced, tab]);
   useEffect(() => {
     if (s.loader === "vanilla" && tab === "mods") setTab("main");
   }, [s.loader, tab]);
@@ -93,11 +89,9 @@ export function ServerView(props: {
             {t("tab.mods")}
           </button>
         )}
-        {props.advanced && (
-          <button className={tab === "advanced" ? "active" : ""} onClick={() => setTab("advanced")}>
-            {t("tab.advanced")}
-          </button>
-        )}
+        <button className={tab === "advanced" ? "active" : ""} onClick={() => setTab("advanced")}>
+          {t("tab.advanced")}
+        </button>
         <div className="tabs-spacer" />
         <button className="ghost" onClick={() => api.openServerFolder(s.id)}>
           {t("server.openFolder")}
@@ -537,6 +531,62 @@ function ModsTab({ server: s }: { server: ServerInfo }) {
 
 // ---------------- advanced ----------------
 
+/** Settings of the Advanced tab that are saved with one button. */
+interface AdvancedForm {
+  javaPath: string;
+  memoryMb: number;
+  minMemoryMb: number | null;
+  permGenMb: number | null;
+  jvmArgs: string;
+  serverArgs: string;
+  envVars: string;
+  preLaunch: string;
+  wrapper: string;
+  postExit: string;
+  autoRestart: boolean;
+  port: number;
+}
+
+function advancedForm(s: ServerInfo): AdvancedForm {
+  return {
+    javaPath: s.javaPath ?? "",
+    memoryMb: s.memoryMb,
+    minMemoryMb: s.minMemoryMb ?? null,
+    permGenMb: s.permGenMb ?? null,
+    jvmArgs: s.jvmArgs,
+    serverArgs: s.serverArgs ?? "",
+    envVars: s.envVars ?? "",
+    preLaunch: s.preLaunch ?? "",
+    wrapper: s.wrapper ?? "",
+    postExit: s.postExit ?? "",
+    autoRestart: s.autoRestart ?? false,
+    port: s.port,
+  };
+}
+
+const VARIABLES = ["$INST_NAME", "$INST_ID", "$INST_DIR", "$INST_MC_VER", "$INST_LOADER", "$INST_JAVA", "$INST_PORT"];
+const IS_WINDOWS = navigator.userAgent.includes("Windows");
+
+/** Size in MB; empty means automatic / not set. */
+function MbInput(props: { value: number | null; placeholder: string; onChange: (v: number | null) => void }) {
+  return (
+    <div className="mb-input">
+      <input
+        type="number"
+        min={0}
+        step={128}
+        value={props.value ?? ""}
+        placeholder={props.placeholder}
+        onChange={(e) => {
+          const v = parseInt(e.target.value, 10);
+          props.onChange(Number.isFinite(v) && v > 0 ? v : null);
+        }}
+      />
+      <span className="muted">{t("common.mbUnit")}</span>
+    </div>
+  );
+}
+
 function AdvancedTab({
   server: s,
   onChanged,
@@ -547,28 +597,68 @@ function AdvancedTab({
   onDelete: () => void;
 }) {
   const [javas, setJavas] = useState<JavaRuntime[]>([]);
-  const [javaPath, setJavaPath] = useState(s.javaPath ?? "");
-  const [jvmArgs, setJvmArgs] = useState(s.jvmArgs);
-  const [memory, setMemory] = useState(s.memoryMb);
+  const [preview, setPreview] = useState<LaunchPreview | null>(null);
+  const [f, setF] = useState<AdvancedForm>(() => advancedForm(s));
   const [rows, setRows] = useState<[string, string][] | null>(null);
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  const refreshPreview = () =>
+    api
+      .launchPreview(s.id)
+      .then(setPreview)
+      .catch(() => setPreview(null));
 
   useEffect(() => {
     api.listJava().then(setJavas).catch(() => {});
-    api.getProperties(s.id).then(setRows);
-    setJavaPath(s.javaPath ?? "");
-    setJvmArgs(s.jvmArgs);
-    setMemory(s.memoryMb);
+    // The port has its own field above, so it is not repeated in the table.
+    api.getProperties(s.id).then((r) => setRows(r.filter(([k]) => k !== "server-port")));
+    setF(advancedForm(s));
+    setMsg("");
+    setError("");
+    refreshPreview();
   }, [s.id]);
+
+  const set = <K extends keyof AdvancedForm>(key: K, value: AdvancedForm[K]) => {
+    setF((old) => ({ ...old, [key]: value }));
+    setMsg("");
+  };
+
+  const browseJava = async () => {
+    setError("");
+    const picked = await open({
+      multiple: false,
+      filters: IS_WINDOWS ? [{ name: "Java", extensions: ["exe"] }] : undefined,
+    });
+    if (typeof picked !== "string") return;
+    try {
+      const runtime = await api.checkJava(picked);
+      setJavas((list) => (list.some((j) => j.path === runtime.path) ? list : [...list, runtime]));
+      set("javaPath", runtime.path);
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
 
   const save = async () => {
     setError("");
+    if (!(f.port >= 1 && f.port <= 65535)) {
+      setError(t("advanced.badPort"));
+      return;
+    }
     try {
       if (rows) await api.setProperties(s.id, rows.filter(([k]) => k.trim()));
-      const updated = await api.updateServer(s.id, { javaPath, jvmArgs, memoryMb: memory });
+      const updated = await api.updateServer(s.id, {
+        ...f,
+        minMemoryMb: f.minMemoryMb ?? 0,
+        permGenMb: f.permGenMb ?? 0,
+        // Write server-port only when it changed: an untouched server.properties stays as it is.
+        port: f.port !== s.port ? f.port : undefined,
+      });
       onChanged(updated);
-      setMsg(t("common.saved"));
+      setMsg(s.status === "stopped" ? t("common.saved") : t("common.savedRestart"));
+      refreshPreview();
     } catch (e) {
       setError(errText(e));
     }
@@ -584,18 +674,41 @@ function AdvancedTab({
     }
   };
 
+  const copyCommand = async () => {
+    if (!preview?.command) return;
+    await navigator.clipboard.writeText(preview.command);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
   const suitable = javas.filter((j) => !s.javaMajor || j.major === s.javaMajor);
+  const javaInUse = !preview
+    ? null
+    : preview.java
+      ? t(preview.javaAuto ? "advanced.javaAutoInUse" : "advanced.javaInUse", {
+          version: preview.javaVersion ?? "?",
+          path: preview.java,
+        })
+      : preview.javaAuto && preview.javaRequired
+        ? t("advanced.javaWillDownload", { major: preview.javaRequired })
+        : null;
+
   return (
     <div className="settings-form">
-      <div className="form-grid">
-        <Field label={t("advanced.memory")}>
-          <MemorySlider value={memory} onChange={setMemory} />
-        </Field>
-        <Field
-          label="Java"
-          hint={s.javaMajor ? t("advanced.javaNeeded", { major: s.javaMajor }) : undefined}
-        >
-          <select value={javaPath} onChange={(e) => setJavaPath(e.target.value)}>
+      <p className="muted">{t("advanced.intro")}</p>
+
+      <h3>Java</h3>
+      <Field
+        label={t("advanced.javaLabel")}
+        hint={
+          <>
+            {javaInUse && <div>{javaInUse}</div>}
+            {s.javaMajor ? <div>{t("advanced.javaNeeded", { major: s.javaMajor })}</div> : null}
+          </>
+        }
+      >
+        <div className="row">
+          <select value={f.javaPath} onChange={(e) => set("javaPath", e.target.value)}>
             <option value="">{t("advanced.javaAuto")}</option>
             {javas.map((j) => (
               <option key={j.path} value={j.path}>
@@ -604,13 +717,80 @@ function AdvancedTab({
                 {suitable.includes(j) ? "" : ` (${t("advanced.wrongVersion")})`}
               </option>
             ))}
-            {javaPath && !javas.some((j) => j.path === javaPath) && <option value={javaPath}>{javaPath}</option>}
+            {f.javaPath && !javas.some((j) => j.path === f.javaPath) && (
+              <option value={f.javaPath}>{f.javaPath}</option>
+            )}
           </select>
+          <button onClick={browseJava}>{t("advanced.javaBrowse")}</button>
+          {f.javaPath && <button onClick={() => set("javaPath", "")}>{t("advanced.javaReset")}</button>}
+        </div>
+      </Field>
+
+      <h3>{t("advanced.memorySection")}</h3>
+      <div className="form-grid">
+        <Field label={t("advanced.maxMemory")}>
+          <MemorySlider value={f.memoryMb} onChange={(v) => set("memoryMb", v)} />
         </Field>
-        <Field label={t("advanced.jvmArgs")} hint={t("advanced.jvmArgsHint")}>
-          <input value={jvmArgs} onChange={(e) => setJvmArgs(e.target.value)} />
+        <Field label={t("advanced.minMemory")} hint={t("advanced.minMemoryHint")}>
+          <MbInput
+            value={f.minMemoryMb}
+            placeholder={String(Math.min(f.memoryMb, 1024))}
+            onChange={(v) => set("minMemoryMb", v)}
+          />
+        </Field>
+        <Field label={t("advanced.permGen")} hint={t("advanced.permGenHint")}>
+          <MbInput value={f.permGenMb} placeholder="—" onChange={(v) => set("permGenMb", v)} />
         </Field>
       </div>
+
+      <h3>{t("advanced.launchSection")}</h3>
+      <div className="form-grid">
+        <Field label={t("advanced.port")} hint={t("advanced.portHint")}>
+          <input
+            type="number"
+            min={1}
+            max={65535}
+            value={f.port || ""}
+            onChange={(e) => set("port", parseInt(e.target.value, 10) || 0)}
+          />
+        </Field>
+        <Field label={t("advanced.autoRestartLabel")} hint={t("advanced.autoRestartHint")}>
+          <Toggle
+            checked={f.autoRestart}
+            onChange={(v) => set("autoRestart", v)}
+            label={t("advanced.autoRestart")}
+          />
+        </Field>
+        <Field label={t("advanced.jvmArgs")} hint={t("advanced.jvmArgsHint")}>
+          <input className="mono" value={f.jvmArgs} onChange={(e) => set("jvmArgs", e.target.value)} />
+        </Field>
+        <Field label={t("advanced.serverArgs")} hint={t("advanced.serverArgsHint")}>
+          <input className="mono" value={f.serverArgs} onChange={(e) => set("serverArgs", e.target.value)} />
+        </Field>
+        <Field label={t("advanced.envVars")} hint={t("advanced.envVarsHint")}>
+          <textarea
+            className="mono"
+            rows={3}
+            value={f.envVars}
+            placeholder="NAME=value"
+            onChange={(e) => set("envVars", e.target.value)}
+          />
+        </Field>
+      </div>
+
+      <h3>{t("advanced.commandsSection")}</h3>
+      <div className="form-grid">
+        <Field label={t("advanced.preLaunch")} hint={t("advanced.preLaunchHint")}>
+          <input className="mono" value={f.preLaunch} onChange={(e) => set("preLaunch", e.target.value)} />
+        </Field>
+        <Field label={t("advanced.wrapper")} hint={t("advanced.wrapperHint")}>
+          <input className="mono" value={f.wrapper} onChange={(e) => set("wrapper", e.target.value)} />
+        </Field>
+        <Field label={t("advanced.postExit")} hint={t("advanced.postExitHint")}>
+          <input className="mono" value={f.postExit} onChange={(e) => set("postExit", e.target.value)} />
+        </Field>
+      </div>
+      <div className="field-hint">{t("advanced.variables", { vars: VARIABLES.join(", ") })}</div>
 
       <h3>server.properties</h3>
       {!rows ? (
@@ -643,6 +823,22 @@ function AdvancedTab({
         {msg && <span className="ok">{msg}</span>}
         {error && <span className="error inline">{error}</span>}
       </div>
+
+      <h3>{t("advanced.commandLine")}</h3>
+      {preview?.command ? (
+        <>
+          <pre className="command-line">{preview.command}</pre>
+          <div className="row">
+            <button className="ghost small" onClick={copyCommand}>
+              {copied ? t("status.copied") : t("status.copy")}
+            </button>
+            <span className="muted small">{t("advanced.commandLineHint")}</span>
+          </div>
+        </>
+      ) : (
+        <div className="muted small">{preview?.error ?? "…"}</div>
+      )}
+      {preview?.command && preview.error && <div className="warn">{preview.error}</div>}
 
       <h3>{t("advanced.maintenance")}</h3>
       <div className="row">

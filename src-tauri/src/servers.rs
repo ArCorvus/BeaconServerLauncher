@@ -21,6 +21,22 @@ pub struct ServerConfig {
     /// Required Java version (found out during installation).
     pub java_major: Option<u32>,
     pub jvm_args: String,
+    /// Initial heap (-Xms) in MB. None: automatic.
+    pub min_memory_mb: Option<u32>,
+    /// -XX:PermSize in MB, applied only with Java 7 and older. None: not set.
+    pub perm_gen_mb: Option<u32>,
+    /// Extra arguments for the server itself (after `nogui`).
+    pub server_args: String,
+    /// Environment variables, one `NAME=value` per line.
+    pub env_vars: String,
+    /// Shell command run before the start; the server does not start if it fails.
+    pub pre_launch: String,
+    /// Command put in front of java (e.g. `nice -n 10`).
+    pub wrapper: String,
+    /// Shell command run after the server process has exited.
+    pub post_exit: String,
+    /// Start the server again when it crashes after a successful start.
+    pub auto_restart: bool,
     pub installed: bool,
     pub install_error: Option<String>,
     /// Where the server came from, e.g. "prism:<instance folder>".
@@ -43,6 +59,14 @@ impl Default for ServerConfig {
             java_path: None,
             java_major: None,
             jvm_args: String::new(),
+            min_memory_mb: None,
+            perm_gen_mb: None,
+            server_args: String::new(),
+            env_vars: String::new(),
+            pre_launch: String::new(),
+            wrapper: String::new(),
+            post_exit: String::new(),
+            auto_restart: false,
             installed: false,
             install_error: None,
             source: None,

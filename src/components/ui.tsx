@@ -77,3 +77,12 @@ export function MemorySlider(props: { value: number; onChange: (mb: number) => v
     </div>
   );
 }
+
+/** "More options" switch that reveals settings most people do not need. */
+export function MoreToggle(props: { open: boolean; onToggle: () => void }) {
+  return (
+    <button className="ghost small more-toggle" onClick={props.onToggle}>
+      {props.open ? `▾ ${t("common.lessOptions")}` : `▸ ${t("common.moreOptions")}`}
+    </button>
+  );
+}

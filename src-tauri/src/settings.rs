@@ -13,8 +13,6 @@ pub struct Settings {
     pub servers_dir: Option<String>,
     /// Prism Launcher path set manually. Empty: auto-detect. Relative in portable mode, as above.
     pub prism_path: Option<String>,
-    /// Show advanced settings.
-    pub advanced_mode: bool,
     /// UI language code (a file name in src/locales). Empty: English.
     pub language: Option<String>,
     /// Switch to the console tab when a server is started.
@@ -26,7 +24,6 @@ impl Default for Settings {
         Self {
             servers_dir: None,
             prism_path: None,
-            advanced_mode: false,
             language: None,
             open_console_on_start: true,
         }

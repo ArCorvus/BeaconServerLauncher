@@ -35,7 +35,33 @@ struct Proc {
     /// The server thread has died; the process is being watched so it can be closed if it hangs.
     crashed: bool,
     last_line: Instant,
+    /// The user asked to stop or kill the server (no automatic restart then).
+    stop_requested: bool,
+    /// The server has finished starting at least once.
+    was_running: bool,
 }
+
+/// How a server process ended.
+pub struct ExitInfo {
+    pub code: Option<i32>,
+    /// It ended by itself after a successful start (crash), not on the user's request.
+    pub unexpected: bool,
+}
+
+/// Everything needed to start a server process.
+pub struct StartSpec {
+    pub program: PathBuf,
+    pub args: Vec<String>,
+    pub cwd: PathBuf,
+    pub env: Vec<(String, String)>,
+    /// Called once the process has exited.
+    pub on_exit: Option<Box<dyn FnOnce(ExitInfo) + Send>>,
+}
+
+/// Automatic restarts: at most this many…
+pub const MAX_RESTARTS: usize = 3;
+/// …within this time.
+const RESTART_WINDOW: Duration = Duration::from_secs(10 * 60);
 
 /// Current server state.
 pub struct Snapshot {
@@ -97,6 +123,8 @@ pub struct Runner {
     procs: Arc<Mutex<HashMap<String, Proc>>>,
     logs: Arc<Mutex<HashMap<String, VecDeque<String>>>>,
     generation: Arc<AtomicU64>,
+    /// Times of recent automatic restarts per server.
+    restarts: Arc<Mutex<HashMap<String, Vec<Instant>>>>,
 }
 
 impl Runner {
@@ -173,19 +201,31 @@ impl Runner {
         self.emit_status(app, id);
     }
 
-    pub fn start(
-        &self,
-        app: AppHandle,
-        id: String,
-        java: PathBuf,
-        args: Vec<String>,
-        cwd: PathBuf,
-    ) -> Result<()> {
+    /// Register an automatic restart; returns its number, or None when the limit is reached.
+    pub fn allow_restart(&self, id: &str) -> Option<usize> {
+        let mut all = self.restarts.lock().unwrap();
+        let times = all.entry(id.to_string()).or_default();
+        times.retain(|t| t.elapsed() < RESTART_WINDOW);
+        if times.len() >= MAX_RESTARTS {
+            return None;
+        }
+        times.push(Instant::now());
+        Some(times.len())
+    }
+
+    /// A start by the user resets the automatic restart counter.
+    pub fn reset_restarts(&self, id: &str) {
+        self.restarts.lock().unwrap().remove(id);
+    }
+
+    pub fn start(&self, app: AppHandle, id: String, spec: StartSpec) -> Result<()> {
         if self.is_running(&id) {
             bail!(t!("runner.alreadyRunning"));
         }
-        let mut cmd = Command::new(&java);
+        let StartSpec { program, args, cwd, env, on_exit } = spec;
+        let mut cmd = Command::new(&program);
         cmd.args(&args)
+            .envs(env)
             .current_dir(&cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -193,10 +233,14 @@ impl Runner {
             .kill_on_drop(true);
         #[cfg(windows)]
         cmd.creation_flags(0x0800_0000);
-        self.log(&app, &id, format!("{} {}", t!("log.tag"), t!("runner.launch", cmd = format!("{} {}", java.display(), args.join(" ")))));
+        self.log(
+            &app,
+            &id,
+            format!("{} {}", t!("log.tag"), t!("runner.launch", cmd = crate::launch::display(&program, &args))),
+        );
         let mut child = cmd
             .spawn()
-            .with_context(|| t!("runner.javaStartFailed", path = java.display()))?;
+            .with_context(|| t!("runner.javaStartFailed", path = program.display()))?;
         let stdin = child.stdin.take().ok_or_else(|| anyhow!("no stdin"))?;
         let stdout = child.stdout.take().ok_or_else(|| anyhow!("no stdout"))?;
         let stderr = child.stderr.take().ok_or_else(|| anyhow!("no stderr"))?;
@@ -214,6 +258,8 @@ impl Runner {
                 hint: None,
                 crashed: false,
                 last_line: Instant::now(),
+                stop_requested: false,
+                was_running: false,
             },
         );
         self.emit_status(&app, &id);
@@ -236,6 +282,9 @@ impl Runner {
             let code = status.and_then(|s| s.code());
             // Keep the reason of a failed start in the final event so the UI can explain it.
             let last = me.procs.lock().unwrap().remove(&id);
+            let unexpected = last
+                .as_ref()
+                .is_some_and(|p| !p.stop_requested && p.was_running && (code != Some(0) || p.crashed));
             let (problem, hint) = last.map(|p| (p.problem, p.hint)).unwrap_or_default();
             me.log(
                 &app,
@@ -250,6 +299,9 @@ impl Runner {
                 "server-status",
                 StatusEvent { id, status: Status::Stopped, players: vec![], exit_code: code, problem, hint },
             );
+            if let Some(f) = on_exit {
+                f(ExitInfo { code, unexpected });
+            }
         });
         Ok(())
     }
@@ -290,6 +342,7 @@ impl Runner {
             }
             if p.status == Status::Starting && msg.starts_with("Done (") {
                 p.status = Status::Running;
+                p.was_running = true;
                 changed = true;
             } else if let Some(name) = msg.strip_suffix(" joined the game") {
                 changed = p.players.insert(name.to_string());
@@ -350,8 +403,11 @@ impl Runner {
 
     /// Graceful stop (the stop command); forced after 2 minutes.
     pub async fn stop(&self, app: &AppHandle, id: &str) -> Result<()> {
-        let generation = match self.procs.lock().unwrap().get(id) {
-            Some(p) => p.generation,
+        let generation = match self.procs.lock().unwrap().get_mut(id) {
+            Some(p) => {
+                p.stop_requested = true;
+                p.generation
+            }
             None => return Ok(()),
         };
         self.set_status(app, id, Status::Stopping);
@@ -375,6 +431,14 @@ impl Runner {
         Ok(())
     }
 
+    /// Forced stop asked by the user (no automatic restart afterwards).
+    pub fn kill_by_user(&self, id: &str) {
+        if let Some(p) = self.procs.lock().unwrap().get_mut(id) {
+            p.stop_requested = true;
+        }
+        self.kill(id);
+    }
+
     pub fn kill(&self, id: &str) {
         if let Some(p) = self.procs.lock().unwrap().get_mut(id) {
             if let Some(tx) = p.kill.take() {
@@ -393,7 +457,7 @@ impl Runner {
     pub fn kill_all(&self) {
         let ids: Vec<String> = self.procs.lock().unwrap().keys().cloned().collect();
         for id in ids {
-            self.kill(&id);
+            self.kill_by_user(&id);
         }
     }
 }

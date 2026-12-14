@@ -149,7 +149,6 @@ export default function App() {
   }
 
   const server = servers.find((s) => s.id === selected) ?? null;
-  const advanced = settings?.advancedMode ?? false;
 
   const start = async (s: ServerInfo) => {
     try {
@@ -230,7 +229,6 @@ export default function App() {
             <ServerView
               key={server.id}
               server={server}
-              advanced={advanced}
               log={logs.current[server.id] ?? []}
               progress={progress[server.id]}
               lastLogAt={lastLogAt.current[server.id]}
@@ -267,18 +265,17 @@ export default function App() {
       )}
 
       {dialog === "create" && (
-        <CreateDialog advanced={advanced} onClose={() => setDialog(null)} onCreated={created} />
+        <CreateDialog onClose={() => setDialog(null)} onCreated={created} />
       )}
       {dialog === "import" && (
         <ImportDialog
-          advanced={advanced}
           onClose={() => setDialog(null)}
           onImported={created}
           onOpenSettings={() => setDialog("settings")}
         />
       )}
       {dialog === "serverImport" && (
-        <ServerImportDialog advanced={advanced} onClose={() => setDialog(null)} onImported={created} />
+        <ServerImportDialog onClose={() => setDialog(null)} onImported={created} />
       )}
       {dialog === "settings" && (
         <SettingsDialog

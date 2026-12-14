@@ -2,12 +2,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Analysis, api, describe, errText, ImportMod, InstanceInfo, ServerInfo } from "../api";
 import { t } from "../i18n";
-import { Field, MemorySlider, Modal, Spinner } from "./ui";
+import { Field, MemorySlider, Modal, MoreToggle, Spinner } from "./ui";
 
 const sideLabel = (side: ImportMod["side"]) => t(`side.${side}`);
 
 export function ImportDialog(props: {
-  advanced: boolean;
   onClose: () => void;
   onImported: (s: ServerInfo) => void;
   onOpenSettings: () => void;
@@ -24,6 +23,7 @@ export function ImportDialog(props: {
   const [showMods, setShowMods] = useState(false);
   const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(false);
 
   useEffect(() => {
     api
@@ -186,7 +186,8 @@ export function ImportDialog(props: {
           <Field label={t("common.memory")}>
             <MemorySlider value={memory} onChange={setMemory} />
           </Field>
-          {props.advanced && analysis.folders.length > 0 && (
+          {analysis.folders.length > 0 && <MoreToggle open={more} onToggle={() => setMore(!more)} />}
+          {more && analysis.folders.length > 0 && (
             <Field label={t("prism.folders")} hint={t("prism.foldersHint")}>
               <div className="folder-list">
                 {analysis.folders.map((f) => (

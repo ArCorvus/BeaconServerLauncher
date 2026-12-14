@@ -468,6 +468,34 @@ input:disabled {
   gap: 14px;
   margin-top: 6px;
 }
+.mb-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mb-input input {
+  width: 120px;
+}
+.mono {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+}
+.command-line {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  background: var(--bg3);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+.more-toggle {
+  align-self: flex-start;
+  margin: 4px 0 10px;
+}
 .toggles {
   display: flex;
   flex-direction: column;
