@@ -1051,7 +1051,13 @@ input:disabled {
   align-self: center;
   min-width: 110px;
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.modsrc-version {
+  width: 210px;
+  font-size: 12px;
 }
 .modsrc-more {
   align-self: center;

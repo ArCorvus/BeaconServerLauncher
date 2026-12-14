@@ -64,6 +64,15 @@ export interface ModEntry {
 
 export type ModSource = "modrinth" | "curseforge";
 
+/** A file of a mod that fits the server's Minecraft version and loader. */
+export interface ModVersion {
+  id: string;
+  name: string;
+  kind: "release" | "beta" | "alpha";
+  /** ISO 8601 */
+  date: string;
+}
+
 /** A mod found on Modrinth or CurseForge. */
 export interface ModHit {
   id: string;
@@ -73,15 +82,19 @@ export interface ModHit {
   downloads: number;
   iconUrl?: string | null;
   pageUrl?: string | null;
+  /** Files that fit the server, newest first; never empty. */
+  versions: ModVersion[];
 }
 
 export interface SearchPage {
   hits: ModHit[];
   total: number;
+  /** Offset of the next page (mods without a suitable file are skipped). */
+  nextOffset: number;
 }
 
 export interface InstallResult {
-  installed: { title: string; file: string; dependency: boolean }[];
+  installed: { title: string; file: string; version: string; dependency: boolean }[];
   failed: { title: string; error: string; pageUrl?: string | null }[];
   /** Keys ("modrinth:<id>") of all projects the server now has. */
   keys: string[];
@@ -263,8 +276,9 @@ export const api = {
   modSearch: (id: string, source: ModSource, query: string, offset: number) =>
     invoke<SearchPage>("mod_search", { id, source, query, offset }),
   modInstalled: (id: string) => invoke<string[]>("mod_installed", { id }),
-  modInstall: (id: string, source: ModSource, project: string) =>
-    invoke<InstallResult>("mod_install", { id, source, project }),
+  /** version: a ModVersion id, or null for the newest file that fits. */
+  modInstall: (id: string, source: ModSource, project: string, version: string | null) =>
+    invoke<InstallResult>("mod_install", { id, source, project, version }),
   mcVersions: (snapshots: boolean) => invoke<McVersion[]>("mc_versions", { snapshots }),
   loaderVersions: (loader: Loader, mc: string) => invoke<LoaderVersions>("loader_versions", { loader, mc }),
   getSettings: () => invoke<SettingsView>("get_settings"),

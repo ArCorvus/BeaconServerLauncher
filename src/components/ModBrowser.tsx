@@ -1,8 +1,8 @@
 // Finding and installing mods from Modrinth and CurseForge, like Prism's mod downloader.
-// Only versions for the server's Minecraft version and loader are offered;
-// required libraries are installed along with the mod.
+// Only mods and versions for the server's Minecraft version and loader are offered
+// (checked per file by the backend); required libraries are installed along with the mod.
 import { useEffect, useRef, useState } from "react";
-import { api, describe, errText, InstallResult, ModHit, ModSource, modKey, ServerInfo, SettingsView } from "../api";
+import { api, describe, errText, InstallResult, ModHit, ModSource, modKey, ModVersion, ServerInfo, SettingsView } from "../api";
 import { language, t } from "../i18n";
 import { BlockIcon } from "./BlockIcon";
 import { Modal, Spinner } from "./ui";
@@ -13,6 +13,17 @@ const SOURCES: { id: ModSource; title: string }[] = [
 ];
 
 const CF_CONSOLE = "https://console.curseforge.com/";
+
+function formatDate(iso: string) {
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? "" : d.toLocaleDateString(language());
+}
+
+function versionLabel(v: ModVersion) {
+  const kind = v.kind !== "release" ? ` (${t(`modsrc.kind.${v.kind}`)})` : "";
+  const date = formatDate(v.date);
+  return `${v.name}${kind}${date ? " · " + date : ""}`;
+}
 
 function formatCount(n: number) {
   try {
@@ -28,6 +39,7 @@ export function ModBrowser(props: { server: ServerInfo; onClose: (changed: boole
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<ModHit[]>([]);
   const [total, setTotal] = useState(0);
+  const [nextOffset, setNextOffset] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [installed, setInstalled] = useState<Set<string>>(new Set());
@@ -54,6 +66,7 @@ export function ModBrowser(props: { server: ServerInfo; onClose: (changed: boole
       if (my !== request.current) return;
       setHits((prev) => (offset === 0 ? page.hits : [...prev, ...page.hits]));
       setTotal(page.total);
+      setNextOffset(page.nextOffset);
     } catch (e) {
       if (my !== request.current) return;
       setError(errText(e));
@@ -73,10 +86,10 @@ export function ModBrowser(props: { server: ServerInfo; onClose: (changed: boole
     return () => clearTimeout(timer);
   }, [source, query, settings, needKey]);
 
-  const install = async (hit: ModHit) => {
+  const install = async (hit: ModHit, version: string | null) => {
     setBusy((b) => ({ ...b, [hit.id]: true }));
     try {
-      const r = await api.modInstall(s.id, source, hit.id);
+      const r = await api.modInstall(s.id, source, hit.id, version);
       setResults((x) => ({ ...x, [hit.id]: r }));
       setInstalled((prev) => new Set([...prev, ...r.keys]));
       if (r.installed.length > 0) changed.current = true;
@@ -119,7 +132,10 @@ export function ModBrowser(props: { server: ServerInfo; onClose: (changed: boole
         />
       </div>
       <div className="muted small modsrc-hint">
-        {describe(s)} · {source === "modrinth" ? t("modsrc.modrinthHint") : t("modsrc.curseforgeHint")}
+        <div>
+          <b>{describe(s)}</b> · {t("modsrc.fitHint")}
+        </div>
+        <div>{source === "modrinth" ? t("modsrc.modrinthHint") : t("modsrc.curseforgeHint")}</div>
       </div>
 
       {needKey ? (
@@ -148,7 +164,7 @@ export function ModBrowser(props: { server: ServerInfo; onClose: (changed: boole
               installed={installed.has(modKey(source, h.id))}
               busy={!!busy[h.id]}
               result={results[h.id]}
-              onInstall={() => install(h)}
+              onInstall={(version) => install(h, version)}
             />
           ))}
           {loading && (
@@ -157,8 +173,8 @@ export function ModBrowser(props: { server: ServerInfo; onClose: (changed: boole
             </div>
           )}
           {!loading && !error && hits.length === 0 && <div className="muted">{t("modsrc.nothing")}</div>}
-          {!loading && hits.length > 0 && hits.length < total && (
-            <button className="modsrc-more" onClick={() => load(hits.length)}>
+          {!loading && hits.length > 0 && nextOffset < total && (
+            <button className="modsrc-more" onClick={() => load(nextOffset)}>
               {t("modsrc.more")}
             </button>
           )}
@@ -174,9 +190,11 @@ function ModRow(props: {
   installed: boolean;
   busy: boolean;
   result?: InstallResult | string;
-  onInstall: () => void;
+  onInstall: (version: string | null) => void;
 }) {
   const h = props.hit;
+  // "" = the newest file that fits (and works with the server's loader version).
+  const [version, setVersion] = useState("");
   const r = props.result;
   const page = h.pageUrl;
   return (
@@ -209,9 +227,24 @@ function ModRow(props: {
         ) : props.installed ? (
           <span className="ok small">{t("modsrc.installed")}</span>
         ) : (
-          <button className="primary" onClick={props.onInstall}>
-            {t("modsrc.install")}
-          </button>
+          <>
+            <select
+              className="modsrc-version"
+              value={version}
+              title={t("modsrc.versionTitle")}
+              onChange={(e) => setVersion(e.target.value)}
+            >
+              <option value="">{t("modsrc.versionAuto")}</option>
+              {h.versions.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {versionLabel(v)}
+                </option>
+              ))}
+            </select>
+            <button className="primary" onClick={() => props.onInstall(version || null)}>
+              {t("modsrc.install")}
+            </button>
+          </>
         )}
       </div>
     </div>
@@ -220,8 +253,10 @@ function ModRow(props: {
 
 function InstallReport({ result: r }: { result: InstallResult }) {
   const deps = r.installed.filter((m) => m.dependency).map((m) => m.title);
+  const main = r.installed.find((m) => !m.dependency);
   return (
     <div className="small">
+      {main && <div className="ok">{t("modsrc.installedVersion", { version: main.version })}</div>}
       {r.installed.length === 0 && r.failed.length === 0 && <div className="muted">{t("modsrc.alreadyInstalled")}</div>}
       {deps.length > 0 && <div className="ok">{t("modsrc.withDeps", { list: deps.join(", ") })}</div>}
       {r.failed.map((f) => (

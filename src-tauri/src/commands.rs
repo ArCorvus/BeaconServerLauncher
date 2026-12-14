@@ -552,12 +552,13 @@ pub fn add_mods(state: State<'_, AppState>, id: String, files: Vec<String>) -> C
 }
 
 /// The server's Minecraft version and loader, its folders, and the CurseForge key.
-fn mod_context(state: &AppState, id: &str) -> anyhow::Result<(ServerConfig, PathBuf, PathBuf, Option<String>)> {
+fn mod_context(state: &AppState, id: &str) -> anyhow::Result<(modsource::Target, PathBuf, PathBuf, Option<String>)> {
     let base = state.servers_dir();
     let cfg = servers::load(&base, id)?;
     let key = state.settings.lock().unwrap().curseforge_api_key.clone();
     let mods = modsource::mods_dir(&servers::server_path(&base, id));
-    Ok((cfg, servers::server_root(&base, id), mods, key))
+    let target = modsource::Target { mc: cfg.mc_version, loader: cfg.loader, loader_version: cfg.loader_version };
+    Ok((target, servers::server_root(&base, id), mods, key))
 }
 
 #[tauri::command]
@@ -568,8 +569,7 @@ pub async fn mod_search(
     query: String,
     offset: u32,
 ) -> CmdResult<modsource::SearchPage> {
-    let (cfg, _, _, key) = mod_context(&state, &id)?;
-    let target = modsource::Target { mc: &cfg.mc_version, loader: cfg.loader };
+    let (target, _, _, key) = mod_context(&state, &id)?;
     Ok(modsource::search(&state.http, source, key.as_deref(), &target, &query, offset).await?)
 }
 
@@ -587,11 +587,12 @@ pub async fn mod_install(
     id: String,
     source: Source,
     project: String,
+    version: Option<String>,
 ) -> CmdResult<modsource::InstallResult> {
-    let (cfg, root, mods, key) = mod_context(&state, &id)?;
-    let target = modsource::Target { mc: &cfg.mc_version, loader: cfg.loader };
+    let (target, root, mods, key) = mod_context(&state, &id)?;
     let present = modsource::installed(&state.http, &root, &mods).await;
-    Ok(modsource::install(&state.http, source, key.as_deref(), &target, &project, &root, &mods, present).await?)
+    let version = version.as_deref().filter(|v| !v.is_empty());
+    Ok(modsource::install(&state.http, source, key.as_deref(), &target, &project, version, &root, &mods, present).await?)
 }
 
 // ---------- versions ----------
