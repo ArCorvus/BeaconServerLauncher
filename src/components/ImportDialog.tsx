@@ -2,9 +2,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { Analysis, api, describe, errText, ImportMod, InstanceInfo, ServerInfo } from "../api";
 import { t } from "../i18n";
+import { BlockIcon } from "./BlockIcon";
 import { Field, MemorySlider, Modal, MoreToggle, Spinner } from "./ui";
 
 const sideLabel = (side: ImportMod["side"]) => t(`side.${side}`);
+
+/** The instance icon as Prism shows it: its picture, or the closest block icon. */
+function InstanceIcon({ inst, size = 40 }: { inst: InstanceInfo; size?: number }) {
+  if (inst.iconData) {
+    return <img src={inst.iconData} width={size} height={size} className="block-icon" alt="" draggable={false} />;
+  }
+  return <BlockIcon name={inst.blockIcon ?? "chest"} size={size} />;
+}
 
 export function ImportDialog(props: {
   onClose: () => void;
@@ -98,9 +107,12 @@ export function ImportDialog(props: {
             <div className="instance-grid">
               {instances.map((i) => (
                 <button key={i.id} className="instance-card" onClick={() => pick(i)}>
-                  <div className="instance-name">{i.name}</div>
-                  <div className="muted small">{describe(i)}</div>
-                  <div className="muted small">{i.modCount > 0 ? t("common.modCount", { n: i.modCount }) : t("common.noMods")}</div>
+                  <InstanceIcon inst={i} />
+                  <div className="instance-text">
+                    <div className="instance-name">{i.name}</div>
+                    <div className="muted small">{describe(i)}</div>
+                    <div className="muted small">{i.modCount > 0 ? t("common.modCount", { n: i.modCount }) : t("common.noMods")}</div>
+                  </div>
                 </button>
               ))}
             </div>

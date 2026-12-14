@@ -62,6 +62,34 @@ export interface ModEntry {
   size: number;
 }
 
+export type ModSource = "modrinth" | "curseforge";
+
+/** A mod found on Modrinth or CurseForge. */
+export interface ModHit {
+  id: string;
+  title: string;
+  description: string;
+  author: string;
+  downloads: number;
+  iconUrl?: string | null;
+  pageUrl?: string | null;
+}
+
+export interface SearchPage {
+  hits: ModHit[];
+  total: number;
+}
+
+export interface InstallResult {
+  installed: { title: string; file: string; dependency: boolean }[];
+  failed: { title: string; error: string; pageUrl?: string | null }[];
+  /** Keys ("modrinth:<id>") of all projects the server now has. */
+  keys: string[];
+}
+
+/** Key of a project as used in InstallResult.keys and modInstalled(). */
+export const modKey = (source: ModSource, id: string) => `${source}:${id}`;
+
 export interface McVersion {
   id: string;
   kind: string;
@@ -79,6 +107,8 @@ export interface Settings {
   language?: string | null;
   /** Switch to the console tab when a server starts. */
   openConsoleOnStart: boolean;
+  /** Personal CurseForge API key for mod search there. */
+  curseforgeApiKey?: string | null;
 }
 
 export interface SettingsView extends Settings {
@@ -106,6 +136,10 @@ export interface InstanceInfo {
   modCount: number;
   packType?: string | null;
   maxMem?: number | null;
+  /** The instance picture (data: URL), if it has one. */
+  iconData?: string | null;
+  /** Our block icon closest to a Prism built-in icon. */
+  blockIcon?: string | null;
 }
 
 export interface ImportMod {
@@ -226,6 +260,11 @@ export const api = {
     invoke<string>("set_mod_enabled", { id, file, enabled }),
   deleteMod: (id: string, file: string) => invoke<void>("delete_mod", { id, file }),
   addMods: (id: string, files: string[]) => invoke<number>("add_mods", { id, files }),
+  modSearch: (id: string, source: ModSource, query: string, offset: number) =>
+    invoke<SearchPage>("mod_search", { id, source, query, offset }),
+  modInstalled: (id: string) => invoke<string[]>("mod_installed", { id }),
+  modInstall: (id: string, source: ModSource, project: string) =>
+    invoke<InstallResult>("mod_install", { id, source, project }),
   mcVersions: (snapshots: boolean) => invoke<McVersion[]>("mc_versions", { snapshots }),
   loaderVersions: (loader: Loader, mc: string) => invoke<LoaderVersions>("loader_versions", { loader, mc }),
   getSettings: () => invoke<SettingsView>("get_settings"),

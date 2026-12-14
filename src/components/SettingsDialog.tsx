@@ -30,6 +30,7 @@ export function SettingsDialog(props: { onClose: () => void; onSaved: (s: Settin
         prismPath: s.prismPath || null,
         language: s.language || null,
         openConsoleOnStart: s.openConsoleOnStart,
+        curseforgeApiKey: s.curseforgeApiKey?.trim() || null,
       });
       props.onSaved(saved);
       api.listJava().then(setJavas);
@@ -109,6 +110,17 @@ export function SettingsDialog(props: { onClose: () => void; onSaved: (s: Settin
                 onChange={(e) => setS({ ...s, prismPath: e.target.value })}
               />
               <button onClick={() => browse("prismPath")}>{t("common.browse")}</button>
+            </div>
+          </Field>
+          <Field label={t("settings.cfKey")} hint={t("settings.cfKeyHint")}>
+            <div className="row">
+              <input
+                type="password"
+                value={s.curseforgeApiKey ?? ""}
+                placeholder={t("modsrc.cfKeyPlaceholder")}
+                onChange={(e) => setS({ ...s, curseforgeApiKey: e.target.value })}
+              />
+              <button onClick={() => api.openUrl("https://console.curseforge.com/")}>{t("modsrc.cfKeyGet")}</button>
             </div>
           </Field>
           <Field label={t("settings.javas")} hint={t("settings.javasHint")}>

@@ -119,6 +119,50 @@ pub struct InstanceInfo {
     pub max_mem: Option<u32>,
     /// The Java Prism uses for this instance.
     pub java_path: Option<String>,
+    /// The instance's own picture (64×64 PNG data: URL), if it has one.
+    pub icon_data: Option<String>,
+    /// Our block icon closest to a Prism built-in icon (when there is no picture).
+    pub block_icon: Option<String>,
+    /// The picture file, for carrying the icon over to the server.
+    #[serde(skip)]
+    pub icon_file: Option<PathBuf>,
+}
+
+/// Folder of user icons (`icons` by default, `IconsDir` in prismlauncher.cfg).
+fn icons_dir(root: &Path) -> PathBuf {
+    let cfg = read_ini(&root.join("prismlauncher.cfg"));
+    match cfg.get("IconsDir").filter(|v| !v.is_empty()) {
+        Some(d) => {
+            let p = PathBuf::from(d);
+            if p.is_absolute() { p } else { root.join(p) }
+        }
+        None => root.join("icons"),
+    }
+}
+
+/// Picture formats the image library can read (Prism also allows svg, which is skipped).
+const ICON_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico"];
+
+/// The picture of an icon key: `<icons dir>/<key>.<ext>`.
+fn icon_file(icons: &Path, key: &str) -> Option<PathBuf> {
+    if key.is_empty() || key.contains(['/', '\\']) || key.contains("..") {
+        return None;
+    }
+    ICON_EXTENSIONS.iter().map(|ext| icons.join(format!("{key}.{ext}"))).find(|p| p.is_file())
+}
+
+/// Prism's built-in icons (compiled into Prism) mapped to the closest block icon of ours.
+fn builtin_block_icon(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "default" | "grass" | "dirt" | "planks" | "stone" | "brick" => "grass",
+        "creeper" | "squarecreeper" => "creeper",
+        "diamond" | "netherstar" | "iron" | "gold" => "diamond",
+        "tnt" | "flame" => "tnt",
+        "chest" => "chest",
+        "enderpearl" | "enderman" | "infinity" => "portal",
+        "fox" | "bee" | "meat" | "chicken" => "pumpkin",
+        _ => return None,
+    })
 }
 
 fn game_dir(inst: &Path) -> PathBuf {
@@ -162,6 +206,7 @@ fn count_mods(dir: &Path) -> usize {
 
 pub fn list_instances(root: &Path) -> Vec<InstanceInfo> {
     let dir = instances_dir(root);
+    let icons = icons_dir(root);
     let mut out: Vec<InstanceInfo> = std::fs::read_dir(&dir)
         .map(|rd| {
             rd.flatten()
@@ -171,7 +216,12 @@ pub fn list_instances(root: &Path) -> Vec<InstanceInfo> {
                     let cfg = read_ini(&path.join("instance.cfg"));
                     let (mc, loader, lv) = read_pack(&path);
                     let id = e.file_name().to_string_lossy().to_string();
+                    let key = cfg.get("iconKey").map(String::as_str).unwrap_or("default");
+                    let icon_file = icon_file(&icons, key);
                     InstanceInfo {
+                        icon_data: icon_file.as_deref().and_then(crate::servers::picture_data_url),
+                        block_icon: builtin_block_icon(key).map(str::to_string),
+                        icon_file,
                         name: cfg.get("name").cloned().filter(|n| !n.is_empty()).unwrap_or(id.clone()),
                         mc_version: mc,
                         loader,
@@ -564,7 +614,10 @@ mod real_tests {
         println!("Prism: {} ({how})", root.display());
         let http = reqwest::Client::builder().user_agent("BeaconServerLauncher/test").build().unwrap();
         for i in list_instances(&root) {
-            println!("- {} | {:?} {:?} {:?} | mods {}", i.name, i.mc_version, i.loader, i.loader_version, i.mod_count);
+            println!(
+                "- {} | {:?} {:?} {:?} | mods {} | icon: picture={} block={:?}",
+                i.name, i.mc_version, i.loader, i.loader_version, i.mod_count, i.icon_data.is_some(), i.block_icon
+            );
             if i.mod_count == 0 {
                 continue;
             }

@@ -17,6 +17,8 @@ pub struct Settings {
     pub language: Option<String>,
     /// Switch to the console tab when a server is started.
     pub open_console_on_start: bool,
+    /// Personal CurseForge API key (console.curseforge.com) for mod search there.
+    pub curseforge_api_key: Option<String>,
 }
 
 impl Default for Settings {
@@ -26,6 +28,7 @@ impl Default for Settings {
             prism_path: None,
             language: None,
             open_console_on_start: true,
+            curseforge_api_key: None,
         }
     }
 }

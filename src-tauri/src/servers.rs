@@ -271,7 +271,7 @@ pub const ICON_FILE: &str = "icon.png";
 pub const CUSTOM_ICON: &str = "custom";
 
 /// Any picture → 64×64 PNG (the size Minecraft wants for server-icon.png).
-fn icon_from_picture(picture: &Path) -> Result<image::DynamicImage> {
+pub fn icon_from_picture(picture: &Path) -> Result<image::DynamicImage> {
     let img = image::open(picture).map_err(|e| anyhow!(t!("icon.loadFailed", error = e)))?;
     // Small pixel art stays crisp; photos are scaled smoothly.
     let filter = if img.width() < 64 || img.height() < 64 {
@@ -318,6 +318,15 @@ pub fn icon_data(base: &Path, id: &str, cfg: &ServerConfig) -> Option<String> {
     }
     let bytes = std::fs::read(server_root(base, id).join(ICON_FILE)).ok()?;
     Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+/// Any picture as a 64×64 PNG data: URL for the UI.
+pub fn picture_data_url(picture: &Path) -> Option<String> {
+    use base64::Engine;
+    let img = icon_from_picture(picture).ok()?;
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut bytes, image::ImageFormat::Png).ok()?;
+    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes.into_inner())))
 }
 
 // ---------- worlds ----------

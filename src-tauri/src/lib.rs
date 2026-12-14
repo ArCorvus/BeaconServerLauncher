@@ -9,6 +9,7 @@ mod java;
 mod launch;
 mod loaders;
 mod modmeta;
+mod modsource;
 mod mojang;
 mod prism;
 mod runner;
@@ -158,6 +159,9 @@ pub fn run() {
             commands::set_mod_enabled,
             commands::delete_mod,
             commands::add_mods,
+            commands::mod_search,
+            commands::mod_installed,
+            commands::mod_install,
             commands::mc_versions,
             commands::loader_versions,
             commands::get_settings,

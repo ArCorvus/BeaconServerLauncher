@@ -5,6 +5,7 @@ import { api, describe, errText, JavaRuntime, LaunchPreview, ModEntry, ServerInf
 import { t, tx, LOG_TAGS } from "../i18n";
 import { ServerIcon } from "./BlockIcon";
 import { IconPicker } from "./IconPicker";
+import { ModBrowser } from "./ModBrowser";
 import { Field, MemorySlider, Spinner, Toggle } from "./ui";
 import { WorldPicker } from "./WorldPicker";
 
@@ -436,6 +437,7 @@ function ModsTab({ server: s }: { server: ServerInfo }) {
   const [filter, setFilter] = useState("");
   const [error, setError] = useState("");
   const [changed, setChanged] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
 
   const load = () =>
     api
@@ -499,7 +501,22 @@ function ModsTab({ server: s }: { server: ServerInfo }) {
         </span>
         <div className="tabs-spacer" />
         <button onClick={add}>{t("mods.add")}</button>
+        <button className="primary" onClick={() => setBrowsing(true)}>
+          {t("mods.browse")}
+        </button>
       </div>
+      {browsing && (
+        <ModBrowser
+          server={s}
+          onClose={(installed) => {
+            setBrowsing(false);
+            if (installed) {
+              setChanged(true);
+              load();
+            }
+          }}
+        />
+      )}
       {changed && s.status !== "stopped" && <div className="warn small">{t("mods.restartNeeded")}</div>}
       {error && <div className="error">{error}</div>}
       {!mods ? (

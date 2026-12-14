@@ -15,6 +15,7 @@ use crate::launch::{self, HookKind};
 use crate::runner::{ExitInfo, StartSpec, Status, MAX_RESTARTS};
 use crate::servers::{self, ModEntry, ServerConfig};
 use crate::settings::{self, Settings};
+use crate::modsource::{self, Source};
 use crate::{java, mojang, prism, server_import, AppState};
 
 // ---------- servers ----------
@@ -550,6 +551,49 @@ pub fn add_mods(state: State<'_, AppState>, id: String, files: Vec<String>) -> C
     Ok(servers::add_mods(&servers::server_path(&state.servers_dir(), &id), &files)?)
 }
 
+/// The server's Minecraft version and loader, its folders, and the CurseForge key.
+fn mod_context(state: &AppState, id: &str) -> anyhow::Result<(ServerConfig, PathBuf, PathBuf, Option<String>)> {
+    let base = state.servers_dir();
+    let cfg = servers::load(&base, id)?;
+    let key = state.settings.lock().unwrap().curseforge_api_key.clone();
+    let mods = modsource::mods_dir(&servers::server_path(&base, id));
+    Ok((cfg, servers::server_root(&base, id), mods, key))
+}
+
+#[tauri::command]
+pub async fn mod_search(
+    state: State<'_, AppState>,
+    id: String,
+    source: Source,
+    query: String,
+    offset: u32,
+) -> CmdResult<modsource::SearchPage> {
+    let (cfg, _, _, key) = mod_context(&state, &id)?;
+    let target = modsource::Target { mc: &cfg.mc_version, loader: cfg.loader };
+    Ok(modsource::search(&state.http, source, key.as_deref(), &target, &query, offset).await?)
+}
+
+/// Keys ("modrinth:<id>", "curseforge:<id>") of the projects the server already has.
+#[tauri::command]
+pub async fn mod_installed(state: State<'_, AppState>, id: String) -> CmdResult<Vec<String>> {
+    let (_, root, mods, _) = mod_context(&state, &id)?;
+    modsource::prune_index(&root, &mods);
+    Ok(modsource::installed(&state.http, &root, &mods).await.into_iter().collect())
+}
+
+#[tauri::command]
+pub async fn mod_install(
+    state: State<'_, AppState>,
+    id: String,
+    source: Source,
+    project: String,
+) -> CmdResult<modsource::InstallResult> {
+    let (cfg, root, mods, key) = mod_context(&state, &id)?;
+    let target = modsource::Target { mc: &cfg.mc_version, loader: cfg.loader };
+    let present = modsource::installed(&state.http, &root, &mods).await;
+    Ok(modsource::install(&state.http, source, key.as_deref(), &target, &project, &root, &mods, present).await?)
+}
+
 // ---------- versions ----------
 
 #[derive(Serialize)]
@@ -651,10 +695,14 @@ pub fn prism_import(app: AppHandle, state: State<'_, AppState>, req: prism::Impo
         loader_version: info.loader_version.clone(),
         memory_mb: req.memory_mb.clamp(1024, 65536),
         source: Some(format!("prism:{}", info.id)),
-        icon: "chest".into(),
+        icon: info.block_icon.clone().unwrap_or_else(|| "chest".into()),
         ..Default::default()
     };
     let id = servers::create(&base, cfg)?;
+    // The instance picture becomes the server icon; a broken picture just keeps the block icon.
+    if let Some(pic) = &info.icon_file {
+        let _ = servers::set_custom_icon(&base, &id, pic);
+    }
     install::spawn_install(app, id.clone(), install::Job::Prism(plan));
     Ok(server_info(&state, &base, &id, None)?)
 }
