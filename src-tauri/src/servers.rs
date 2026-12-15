@@ -526,9 +526,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("server.properties"), "#Minecraft\nmotd=A Minecraft Server\npvp=true\n").unwrap();
-        write_properties(&dir, &[("pvp".into(), "false".into()), ("motd".into(), "Привет".into()), ("x".into(), "1".into())]).unwrap();
+        write_properties(&dir, &[("pvp".into(), "false".into()), ("motd".into(), "Grüße, Café".into()), ("x".into(), "1".into())]).unwrap();
         let p = read_properties(&dir);
-        assert_eq!(p[0], ("motd".to_string(), "Привет".to_string()));
+        assert_eq!(p[0], ("motd".to_string(), "Grüße, Café".to_string()));
         assert_eq!(p[1], ("pvp".to_string(), "false".to_string()));
         assert_eq!(p[2], ("x".to_string(), "1".to_string()));
         let text = std::fs::read_to_string(dir.join("server.properties")).unwrap();
@@ -537,7 +537,7 @@ mod tests {
 
     #[test]
     fn worlds() {
-        assert_eq!(validate_world_name("  Мир Пети ").unwrap(), "Мир Пети");
+        assert_eq!(validate_world_name("  Wörld of Pete ").unwrap(), "Wörld of Pete");
         for bad in ["", "mods", "a/b", "a\\b", "..", ".hidden", "con", "COM1.txt"] {
             assert!(validate_world_name(bad).is_err(), "{bad}");
         }
@@ -549,11 +549,11 @@ mod tests {
         let w = list_worlds(&dir);
         assert_eq!(w.len(), 1);
         assert!(w[0].current && w[0].exists);
-        select_world(&dir, "Новый", None).unwrap();
-        assert_eq!(current_world(&dir), "Новый");
+        select_world(&dir, "Café", None).unwrap();
+        assert_eq!(current_world(&dir), "Café");
         assert_eq!(get_property(&dir, "level-seed").as_deref(), Some(""));
         let w = list_worlds(&dir);
-        assert_eq!((w[0].name.as_str(), w[0].exists), ("Новый", false));
+        assert_eq!((w[0].name.as_str(), w[0].exists), ("Café", false));
         select_world(&dir, "world", Some("7")).unwrap();
         assert_eq!(get_property(&dir, "level-seed").as_deref(), Some(""));
         let _ = std::fs::remove_dir_all(&dir);

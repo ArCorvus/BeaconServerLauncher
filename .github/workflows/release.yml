@@ -1,21 +1,67 @@
 # Builds BeaconServerLauncher for Windows, macOS and Linux: installers and portable archives.
 #
-# - Push a tag like v0.1.2 (the version from src-tauri/tauri.conf.json): a draft GitHub
-#   release is created with all files attached; check it and press "Publish".
-# - "Run workflow" on the Actions tab: the same build without a release; the files are
-#   kept as workflow artifacts (for testing).
+# - "Run workflow" on the Actions tab with "patch" (0.1.1 -> 0.1.2), "minor" (0.1.1 -> 0.2.0)
+#   or "major" (0.1.1 -> 1.0.0): the version is raised in all files, committed as
+#   "Version X.Y.Z" and tagged vX.Y.Z, then everything is built and a draft GitHub release
+#   is created; check it and press "Publish". Run `git pull` locally afterwards.
+# - "Run workflow" with "none": a test build of the current version without a commit, tag
+#   or release; the files are kept as workflow artifacts.
+# - Pushing a tag like v0.1.2 by hand builds a release of the version already in the files.
 name: Release
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      bump:
+        description: "Raise the version (patch 0.1.1→0.1.2, minor 0.1.1→0.2.0, major 0.1.1→1.0.0); none = test build without a release"
+        type: choice
+        options: [patch, minor, major, none]
+        default: patch
 
 permissions:
   contents: write
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      # The tag to build and release; empty for a test build.
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: Raise the version, commit and tag it
+        id: tag
+        shell: bash
+        run: |
+          if [ "${{ github.ref_type }}" = tag ]; then
+            echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "${{ inputs.bump }}" = none ]; then
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          VERSION=$(node scripts/bump-version.mjs "${{ inputs.bump }}")
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
+            echo "::error::Tag v$VERSION already exists"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Version $VERSION"
+          git tag "v$VERSION"
+          git push origin "HEAD:${{ github.ref_name }}" "v$VERSION"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -37,6 +83,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The commit of the new version (or the current one for a test build).
+          ref: ${{ needs.version.outputs.tag || github.sha }}
 
       - name: Linux system libraries
         if: matrix.os == 'linux'
@@ -70,7 +119,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           args: ${{ matrix.args }}
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          tagName: ${{ needs.version.outputs.tag }}
           releaseName: BeaconServerLauncher __VERSION__
           releaseDraft: true
           prerelease: false
@@ -122,11 +171,11 @@ jobs:
           echo "ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
 
       - name: Attach the portable archive to the release
-        if: github.ref_type == 'tag'
+        if: needs.version.outputs.tag != ''
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ github.ref_name }}" "$ARCHIVE" --clobber
+        run: gh release upload "${{ needs.version.outputs.tag }}" "$ARCHIVE" --clobber
 
       - name: Keep the files as workflow artifacts
         uses: actions/upload-artifact@v4

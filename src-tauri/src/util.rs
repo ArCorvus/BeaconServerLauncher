@@ -233,6 +233,6 @@ mod tests {
     #[test]
     fn slugs() {
         assert_eq!(slug("Craft to Exile 2-2.1.4"), "craft-to-exile-2-2-1-4");
-        assert_eq!(slug("Мой сервер"), "server");
+        assert_eq!(slug("☃ ★"), "server");
     }
 }

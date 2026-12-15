@@ -596,7 +596,7 @@ mod tests {
     #[test]
     fn qt_values() {
         assert_eq!(qt_value("\"DropVersion - Odyssey [FA]\""), "DropVersion - Odyssey [FA]");
-        assert_eq!(qt_value("\\x41c\\x438\\x440"), "Мир");
+        assert_eq!(qt_value("Caf\\xe9 \\x2603"), "Café ☃");
     }
 }
 
