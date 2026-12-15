@@ -16,6 +16,7 @@ mod runner;
 mod server_import;
 mod servers;
 mod settings;
+mod update;
 mod util;
 
 use std::collections::HashSet;
@@ -175,6 +176,7 @@ pub fn run() {
             commands::open_server_folder,
             commands::open_path,
             commands::open_url,
+            commands::check_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

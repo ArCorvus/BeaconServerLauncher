@@ -84,6 +84,7 @@ or run `xattr -dr com.apple.quarantine <app folder>` in Terminal.
 | `src-tauri/src/prism.rs` | Finding Prism (set by hand / portable / standard places), instances, mod analysis (Prism metadata → Modrinth by sha1 → `fabric.mod.json`/`mods.toml` → list of known mods), copying |
 | `src-tauri/src/server_import.rs` | Importing a ready server from a folder or a .zip (CurseForge server pack): detecting the version and loader from scripts, libraries, jar files and the log (nothing is run), then copying / unpacking / using the folder in place |
 | `src-tauri/src/runner.rs` | The server process: console, "ready" status, players, stopping with the `stop` command |
+| `src-tauri/src/update.rs` | Checking for a newer published release on GitHub (the repository is set in `REPO`); the interface shows a note with a download link, it can be turned off in the settings |
 | `src-tauri/src/install.rs` | Background installation with progress events |
 | `src-tauri/src/commands.rs` | Commands for the interface |
 | `src/locales/*.json` | Translations of the interface and backend messages (en, cs, de, es, fr, it, pl, ru, sk, uk, zh). A new language is a new `<code>.json` file with the same keys as `en.json`; both the interface and `build.rs` pick it up. The `locales_complete` test checks that keys and placeholders match |

@@ -1,7 +1,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, describe, errText, ServerInfo, SettingsView, Status } from "./api";
+import { api, describe, errText, ServerInfo, SettingsView, Status, UpdateInfo } from "./api";
 import { ServerIcon } from "./components/BlockIcon";
 import { CreateDialog } from "./components/CreateDialog";
 import { ImportDialog } from "./components/ImportDialog";
@@ -57,6 +57,9 @@ export default function App() {
   /** Bumped on every successful start: the server page then shows its console. */
   const [consoleSignal, setConsoleSignal] = useState(0);
   const tickTimer = useRef<number | null>(null);
+  /** A newer launcher release, and the version the user put off for this session. */
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [updateLater, setUpdateLater] = useState("");
 
   const refresh = useCallback(async () => {
     try {
@@ -143,6 +146,26 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  // Look for a newer release shortly after start, then twice a day while the app stays open.
+  const checkUpdates = settings?.checkUpdates ?? false;
+  useEffect(() => {
+    if (!checkUpdates) {
+      setUpdate(null);
+      return;
+    }
+    const run = () =>
+      api
+        .checkUpdate()
+        .then((u) => u && setUpdate(u))
+        .catch(() => {});
+    const first = setTimeout(run, 5000);
+    const every = setInterval(run, 12 * 60 * 60 * 1000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(every);
+    };
+  }, [checkUpdates]);
+
   function applySettings(s: SettingsView) {
     setLanguage(s.language);
     setSettings(s);
@@ -195,6 +218,19 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {update && update.version !== updateLater && (
+        <div className="update-bar" role="status">
+          <div className="update-bar-text">
+            <b>{t("update.title", { version: update.version })}</b>
+            <span className="muted small">{t("update.text", { current: update.current })}</span>
+          </div>
+          <button className="primary" onClick={() => api.openUrl(update.url).catch((e) => setToast(errText(e)))}>
+            {t("update.download")}
+          </button>
+          <button onClick={() => setUpdateLater(update.version)}>{t("update.later")}</button>
+        </div>
+      )}
 
       <div className="main">
         <aside className="sidebar">

@@ -36,6 +36,10 @@
 
   "toast.serverFailed": "Serwer zakończył działanie z błędem. Zajrzyj do karty „Konsola”.",
   "toast.installFailed": "Instalacja nie powiodła się — szczegóły są na stronie serwera.",
+  "update.title": "🎉 Dostępna jest nowa wersja {version}",
+  "update.text": "Masz {current}. Serwery i ustawienia po aktualizacji pozostaną bez zmian.",
+  "update.download": "Pobierz",
+  "update.later": "Później",
 
   "status.stopped": "Wyłączony",
   "status.starting": "Uruchamianie…",
@@ -326,6 +330,7 @@
   "settings.language": "Język",
   "settings.mode": "Tryb",
   "settings.openConsole": "Przełączaj na konsolę przy uruchamianiu serwera",
+  "settings.checkUpdates": "Sprawdzaj, czy jest nowa wersja launchera",
   "settings.portable": "Tryb przenośny: ustawienia, Java i serwery są trzymane w {path}",
   "settings.serversDir": "Folder serwerów",
   "settings.serversDirHint": "Obecnie: {path}. Istniejące serwery nie są przenoszone przy zmianie folderu.",

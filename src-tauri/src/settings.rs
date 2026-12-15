@@ -19,6 +19,8 @@ pub struct Settings {
     pub open_console_on_start: bool,
     /// Personal CurseForge API key (console.curseforge.com) for mod search there.
     pub curseforge_api_key: Option<String>,
+    /// Look for a newer launcher release on GitHub at start.
+    pub check_updates: bool,
 }
 
 impl Default for Settings {
@@ -29,6 +31,7 @@ impl Default for Settings {
             language: None,
             open_console_on_start: true,
             curseforge_api_key: None,
+            check_updates: true,
         }
     }
 }

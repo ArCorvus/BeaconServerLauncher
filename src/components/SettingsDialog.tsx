@@ -30,6 +30,7 @@ export function SettingsDialog(props: { onClose: () => void; onSaved: (s: Settin
         prismPath: s.prismPath || null,
         language: s.language || null,
         openConsoleOnStart: s.openConsoleOnStart,
+        checkUpdates: s.checkUpdates,
         curseforgeApiKey: s.curseforgeApiKey?.trim() || null,
       });
       props.onSaved(saved);
@@ -76,6 +77,11 @@ export function SettingsDialog(props: { onClose: () => void; onSaved: (s: Settin
                 checked={s.openConsoleOnStart}
                 onChange={(v) => setS({ ...s, openConsoleOnStart: v })}
                 label={t("settings.openConsole")}
+              />
+              <Toggle
+                checked={s.checkUpdates}
+                onChange={(v) => setS({ ...s, checkUpdates: v })}
+                label={t("settings.checkUpdates")}
               />
             </div>
           </Field>

@@ -36,6 +36,10 @@
 
   "toast.serverFailed": "The server stopped with an error. Have a look at the “Console” tab.",
   "toast.installFailed": "Installation failed — details are on the server page.",
+  "update.title": "🎉 New version {version} is available",
+  "update.text": "You have {current}. Your servers and settings stay as they are after the update.",
+  "update.download": "Download",
+  "update.later": "Later",
 
   "status.stopped": "Stopped",
   "status.starting": "Starting…",
@@ -326,6 +330,7 @@
   "settings.language": "Language",
   "settings.mode": "Mode",
   "settings.openConsole": "Switch to the console when a server starts",
+  "settings.checkUpdates": "Check for new launcher versions",
   "settings.portable": "Portable mode: settings, Java and servers are kept in {path}",
   "settings.serversDir": "Servers folder",
   "settings.serversDirHint": "Now: {path}. Existing servers are not moved when the folder changes.",

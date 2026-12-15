@@ -36,6 +36,10 @@
 
   "toast.serverFailed": "服务器因错误而停止。请查看“控制台”标签页。",
   "toast.installFailed": "安装失败 — 详情请见服务器页面。",
+  "update.title": "🎉 新版本 {version} 已发布",
+  "update.text": "你当前的版本是 {current}。更新后服务器和设置都会保留。",
+  "update.download": "下载",
+  "update.later": "稍后",
 
   "status.stopped": "已关闭",
   "status.starting": "正在启动…",
@@ -326,6 +330,7 @@
   "settings.language": "语言",
   "settings.mode": "模式",
   "settings.openConsole": "启动服务器时切换到控制台",
+  "settings.checkUpdates": "检查启动器新版本",
   "settings.portable": "便携模式：设置、Java 和服务器都保存在 {path}",
   "settings.serversDir": "服务器文件夹",
   "settings.serversDirHint": "当前：{path}。更换文件夹时，已有的服务器不会被移动。",

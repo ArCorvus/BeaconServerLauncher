@@ -36,6 +36,10 @@
 
   "toast.serverFailed": "Der Server wurde mit einem Fehler beendet. Sieh dir den Tab „Konsole“ an.",
   "toast.installFailed": "Die Installation ist fehlgeschlagen — Details stehen auf der Serverseite.",
+  "update.title": "🎉 Neue Version {version} ist verfügbar",
+  "update.text": "Du hast {current}. Server und Einstellungen bleiben nach dem Update erhalten.",
+  "update.download": "Herunterladen",
+  "update.later": "Später",
 
   "status.stopped": "Aus",
   "status.starting": "Startet…",
@@ -326,6 +330,7 @@
   "settings.language": "Sprache",
   "settings.mode": "Modus",
   "settings.openConsole": "Beim Serverstart zur Konsole wechseln",
+  "settings.checkUpdates": "Nach neuen Launcher-Versionen suchen",
   "settings.portable": "Portabler Modus: Einstellungen, Java und Server liegen in {path}",
   "settings.serversDir": "Serverordner",
   "settings.serversDirHint": "Aktuell: {path}. Bestehende Server werden beim Wechsel des Ordners nicht verschoben.",

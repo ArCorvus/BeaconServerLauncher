@@ -36,6 +36,10 @@
 
   "toast.serverFailed": "Le serveur s'est arrêté avec une erreur. Regardez l'onglet « Console ».",
   "toast.installFailed": "L'installation a échoué — les détails sont sur la page du serveur.",
+  "update.title": "🎉 La nouvelle version {version} est disponible",
+  "update.text": "Vous avez la {current}. Vos serveurs et réglages restent en place après la mise à jour.",
+  "update.download": "Télécharger",
+  "update.later": "Plus tard",
 
   "status.stopped": "Arrêté",
   "status.starting": "Démarrage…",
@@ -326,6 +330,7 @@
   "settings.language": "Langue",
   "settings.mode": "Mode",
   "settings.openConsole": "Passer à la console au démarrage d'un serveur",
+  "settings.checkUpdates": "Rechercher les nouvelles versions du launcher",
   "settings.portable": "Mode portable : les paramètres, Java et les serveurs sont conservés dans {path}",
   "settings.serversDir": "Dossier des serveurs",
   "settings.serversDirHint": "Actuellement : {path}. Les serveurs existants ne sont pas déplacés si le dossier change.",

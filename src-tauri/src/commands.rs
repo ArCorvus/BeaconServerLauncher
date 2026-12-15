@@ -778,3 +778,19 @@ pub fn open_url(app: AppHandle, url: String) -> CmdResult<()> {
     app.opener().open_url(url, None::<&str>).map_err(|e| anyhow!("{e}"))?;
     Ok(())
 }
+
+/// A newer launcher release, if there is one and checking is on. Network problems are not
+/// reported: the check is a background courtesy and quietly tries again later.
+#[tauri::command]
+pub async fn check_update(state: State<'_, AppState>) -> CmdResult<Option<crate::update::UpdateInfo>> {
+    if !state.settings.lock().unwrap().check_updates {
+        return Ok(None);
+    }
+    match crate::update::check(&state.http).await {
+        Ok(found) => Ok(found),
+        Err(e) => {
+            eprintln!("update check: {e:#}");
+            Ok(None)
+        }
+    }
+}

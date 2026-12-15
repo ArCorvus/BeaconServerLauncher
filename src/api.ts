@@ -122,6 +122,16 @@ export interface Settings {
   openConsoleOnStart: boolean;
   /** Personal CurseForge API key for mod search there. */
   curseforgeApiKey?: string | null;
+  /** Look for a newer launcher release on GitHub. */
+  checkUpdates: boolean;
+}
+
+/** A newer published launcher release. */
+export interface UpdateInfo {
+  version: string;
+  current: string;
+  /** The release page with the downloads. */
+  url: string;
 }
 
 export interface SettingsView extends Settings {
@@ -294,6 +304,7 @@ export const api = {
   openServerFolder: (id: string) => invoke<void>("open_server_folder", { id }),
   openPath: (path: string) => invoke<void>("open_path", { path }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
+  checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
 };
 
 export const LOADER_TITLE: Record<Loader, string> = {

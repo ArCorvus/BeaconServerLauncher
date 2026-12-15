@@ -36,6 +36,10 @@
 
   "toast.serverFailed": "Сервер завершился с ошибкой. Посмотрите вкладку «Консоль».",
   "toast.installFailed": "Установка не удалась — подробности на странице сервера.",
+  "update.title": "🎉 Вышла новая версия {version}",
+  "update.text": "У вас {current}. Серверы и настройки после обновления останутся на месте.",
+  "update.download": "Скачать",
+  "update.later": "Позже",
 
   "status.stopped": "Выключен",
   "status.starting": "Запускается…",
@@ -326,6 +330,7 @@
   "settings.language": "Язык",
   "settings.mode": "Режим",
   "settings.openConsole": "Переключаться на консоль при запуске сервера",
+  "settings.checkUpdates": "Проверять, не вышла ли новая версия лаунчера",
   "settings.portable": "Портативный режим: настройки, Java и серверы хранятся в {path}",
   "settings.serversDir": "Папка с серверами",
   "settings.serversDirHint": "Сейчас: {path}. Уже созданные серверы при смене папки не переносятся.",

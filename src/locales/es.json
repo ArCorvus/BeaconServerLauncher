@@ -36,6 +36,10 @@
 
   "toast.serverFailed": "El servidor se cerró con un error. Mira la pestaña «Consola».",
   "toast.installFailed": "La instalación falló — los detalles están en la página del servidor.",
+  "update.title": "🎉 Hay una nueva versión: {version}",
+  "update.text": "Tienes la {current}. Tus servidores y ajustes se mantienen tras la actualización.",
+  "update.download": "Descargar",
+  "update.later": "Más tarde",
 
   "status.stopped": "Apagado",
   "status.starting": "Iniciando…",
@@ -326,6 +330,7 @@
   "settings.language": "Idioma",
   "settings.mode": "Modo",
   "settings.openConsole": "Cambiar a la consola al iniciar un servidor",
+  "settings.checkUpdates": "Buscar nuevas versiones del launcher",
   "settings.portable": "Modo portátil: los ajustes, Java y los servidores se guardan en {path}",
   "settings.serversDir": "Carpeta de servidores",
   "settings.serversDirHint": "Ahora: {path}. Los servidores ya creados no se mueven al cambiar la carpeta.",

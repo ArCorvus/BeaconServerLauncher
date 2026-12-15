@@ -36,6 +36,10 @@
 
   "toast.serverFailed": "Server skončil s chybou. Podívej se na kartu „Konzole“.",
   "toast.installFailed": "Instalace se nezdařila — podrobnosti jsou na stránce serveru.",
+  "update.title": "🎉 Je k dispozici nová verze {version}",
+  "update.text": "Máte {current}. Servery a nastavení po aktualizaci zůstanou, jak jsou.",
+  "update.download": "Stáhnout",
+  "update.later": "Později",
 
   "status.stopped": "Vypnutý",
   "status.starting": "Spouští se…",
@@ -326,6 +330,7 @@
   "settings.language": "Jazyk",
   "settings.mode": "Režim",
   "settings.openConsole": "Při spuštění serveru přepnout na konzoli",
+  "settings.checkUpdates": "Kontrolovat nové verze launcheru",
   "settings.portable": "Přenosný režim: nastavení, Java a servery jsou uložené v {path}",
   "settings.serversDir": "Složka se servery",
   "settings.serversDirHint": "Nyní: {path}. Existující servery se při změně složky nepřesouvají.",
