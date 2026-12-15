@@ -53,15 +53,39 @@ impl Settings {
 /// Marker file next to the executable that turns on portable mode.
 pub const PORTABLE_MARKER: &str = "portable.txt";
 
-/// Portable mode: the folder of the executable when `portable.txt` lies next to it.
+/// Folders where `portable.txt` may lie: next to the program file the user sees.
+/// - Windows / plain Linux binary: the folder of the executable;
+/// - Linux AppImage: the folder of the .AppImage file (the executable itself runs from a
+///   temporary mount; the AppImage runtime passes the file path in `APPIMAGE`);
+/// - macOS: the folder that holds the .app bundle (the executable is in X.app/Contents/MacOS).
+fn portable_candidates(exe: &Path, appimage: Option<PathBuf>) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(dir) = appimage.as_deref().and_then(Path::parent) {
+        dirs.push(dir.to_path_buf());
+    }
+    if let Some(dir) = exe.parent() {
+        dirs.push(dir.to_path_buf());
+        let bundle = dir
+            .parent()
+            .filter(|contents| dir.ends_with("Contents/MacOS") && contents.ends_with("Contents"))
+            .and_then(Path::parent)
+            .filter(|app| app.extension().is_some_and(|e| e.eq_ignore_ascii_case("app")));
+        if let Some(outer) = bundle.and_then(Path::parent) {
+            dirs.push(outer.to_path_buf());
+        }
+    }
+    dirs
+}
+
+/// Portable mode: the folder of the program when `portable.txt` lies next to it.
 /// Settings, downloaded Java and (by default) servers are then kept in that folder,
 /// so it can be moved to another computer or carried on a USB drive.
 pub fn portable_root() -> Option<&'static Path> {
     static ROOT: OnceLock<Option<PathBuf>> = OnceLock::new();
     ROOT.get_or_init(|| {
         let exe = std::env::current_exe().ok()?;
-        let dir = exe.parent()?;
-        dir.join(PORTABLE_MARKER).is_file().then(|| dir.to_path_buf())
+        let appimage = std::env::var_os("APPIMAGE").map(PathBuf::from);
+        portable_candidates(&exe, appimage).into_iter().find(|d| d.join(PORTABLE_MARKER).is_file())
     })
     .as_deref()
 }
@@ -150,6 +174,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn portable_places() {
+        let p = |s: &str| PathBuf::from(s);
+        // Plain executable
+        assert_eq!(portable_candidates(&p("/opt/beacon/BeaconServerLauncher"), None), [p("/opt/beacon")]);
+        // macOS bundle: also the folder with the .app
+        assert_eq!(
+            portable_candidates(&p("/Users/a/Beacon/BeaconServerLauncher.app/Contents/MacOS/BeaconServerLauncher"), None),
+            [p("/Users/a/Beacon/BeaconServerLauncher.app/Contents/MacOS"), p("/Users/a/Beacon")]
+        );
+        // AppImage: the folder of the .AppImage file first
+        assert_eq!(
+            portable_candidates(&p("/tmp/.mount_x/usr/bin/BeaconServerLauncher"), Some(p("/home/a/Beacon/Beacon.AppImage")))[0],
+            p("/home/a/Beacon")
+        );
+    }
+
+    #[test]
+    #[cfg(windows)]
     fn portable_paths() {
         let root = Path::new(r"E:\Tools\McSrv");
         let r = Some(root);
@@ -158,13 +200,27 @@ mod tests {
             relativize_in(r, r"E:\Tools\PrismLauncher"),
             Path::new("..").join("PrismLauncher").to_string_lossy()
         );
-        assert_eq!(relativize_in(r, r"D:\Games\MCSrv2"), r"D:\Games\MCSrv2");
+        assert_eq!(relativize_in(r, r"D:\Other\Servers"), r"D:\Other\Servers");
         assert_eq!(relativize_in(r, r"E:\Tools"), r"E:\Tools");
         assert_eq!(relativize_in(r, r"E:\Tools\McSrv"), ".");
         assert_eq!(relativize_in(None, r"E:\Tools\McSrv\servers"), r"E:\Tools\McSrv\servers");
         assert_eq!(resolve_in(r, "servers"), root.join("servers"));
         assert_eq!(resolve_in(r, r"..\PrismLauncher"), root.join(r"..\PrismLauncher"));
-        assert_eq!(resolve_in(r, r"D:\Games\MCSrv2"), PathBuf::from(r"D:\Games\MCSrv2"));
+        assert_eq!(resolve_in(r, r"D:\Other\Servers"), PathBuf::from(r"D:\Other\Servers"));
         assert_eq!(resolve_in(None, "servers"), PathBuf::from("servers"));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn portable_paths() {
+        let root = Path::new("/media/usb/McSrv");
+        let r = Some(root);
+        assert_eq!(relativize_in(r, "/media/usb/McSrv/servers"), "servers");
+        assert_eq!(relativize_in(r, "/media/usb/PrismLauncher"), "../PrismLauncher");
+        assert_eq!(relativize_in(r, "/home/a/Servers"), "/home/a/Servers");
+        assert_eq!(relativize_in(r, "/media/usb"), "/media/usb");
+        assert_eq!(relativize_in(r, "/media/usb/McSrv"), ".");
+        assert_eq!(resolve_in(r, "servers"), root.join("servers"));
+        assert_eq!(resolve_in(r, "/home/a/Servers"), PathBuf::from("/home/a/Servers"));
     }
 }

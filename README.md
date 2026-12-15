@@ -26,9 +26,46 @@ npm run tauri dev
 а пути внутри этой папки (и соседние папки, например портативный Prism рядом) сохраняются относительными —
 папку можно переносить на другой компьютер или флешку. Нужен WebView2 (в Windows 11 есть, в Windows 10 обычно тоже).
 
+На macOS портативный вариант — папка с `BeaconServerLauncher.app` и `portable.txt` рядом,
+на Linux — папка с `.AppImage` и `portable.txt` рядом.
+
+Для разработки на Linux дополнительно нужны системные библиотеки
+(Ubuntu/Debian: `sudo apt install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`),
+на macOS — Xcode Command Line Tools (`xcode-select --install`).
+
 Тесты бэкенда: `cd src-tauri && cargo test`.
 Проверка анализа модов на настоящем Prism (только чтение):
-`MCSRV_PRISM=D:/Games/PrismLauncher cargo test real_prism -- --ignored --nocapture`.
+`MCSRV_PRISM=<папка Prism> cargo test real_prism -- --ignored --nocapture`.
+
+## Релизы для Windows, macOS и Linux (GitHub Actions)
+
+Сборку делает [.github/workflows/release.yml](.github/workflows/release.yml) на серверах GitHub,
+по одному на каждую систему:
+
+| Система | Установщик | Портативная версия |
+|---|---|---|
+| Windows x64 | `_x64-setup.exe` | `_windows_x64_portable.zip` |
+| macOS (Apple silicon и Intel) | `_universal.dmg` | `_macos_universal_portable.zip` |
+| Linux x64 | `.deb`, `.rpm`, `.AppImage` | `_linux_x64_portable.tar.gz` |
+
+Как выпустить версию:
+
+1. Поднимите версию в `package.json`, `src-tauri/Cargo.toml` и `src-tauri/tauri.conf.json`
+   (и `npm install`, чтобы обновился `package-lock.json`), закоммитьте.
+2. Поставьте тег с этой версией и отправьте его:
+   ```
+   git tag v0.1.2
+   git push origin v0.1.2
+   ```
+3. Через 15–25 минут на странице **Releases** появится черновик со всеми файлами.
+   Проверьте его и нажмите **Publish release**.
+
+Пробная сборка без релиза: вкладка **Actions** → **Release** → **Run workflow**.
+Готовые файлы будут внизу страницы запуска, в разделе **Artifacts**.
+
+Сборки не подписаны. Windows может показать «Система Windows защитила ваш компьютер»: нажмите
+«Подробнее» → «Выполнить в любом случае». macOS при первом запуске: правый щелчок по программе → «Открыть»
+или `xattr -dr com.apple.quarantine <папка с программой>` в Терминале.
 
 ## Как устроено
 

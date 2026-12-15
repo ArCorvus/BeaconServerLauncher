@@ -1,0 +1,1 @@
+This file turns on portable mode: settings, Java and servers are kept next to the program.

@@ -1,0 +1,141 @@
+# Builds BeaconServerLauncher for Windows, macOS and Linux: installers and portable archives.
+#
+# - Push a tag like v0.1.2 (the version from src-tauri/tauri.conf.json): a draft GitHub
+#   release is created with all files attached; check it and press "Publish".
+# - "Run workflow" on the Actions tab: the same build without a release; the files are
+#   kept as workflow artifacts (for testing).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows
+            runner: windows-latest
+            args: --bundles nsis
+            bundle_dir: src-tauri/target/release/bundle
+          - os: macos
+            runner: macos-latest
+            # One app for Apple silicon and Intel Macs.
+            args: --target universal-apple-darwin --bundles app,dmg
+            bundle_dir: src-tauri/target/universal-apple-darwin/release/bundle
+          - os: linux
+            # The oldest supported Ubuntu keeps the AppImage and .deb compatible with more systems.
+            runner: ubuntu-22.04
+            args: --bundles deb,rpm,appimage
+            bundle_dir: src-tauri/target/release/bundle
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux system libraries
+        if: matrix.os == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - run: npm ci
+
+      # Tests are written on Windows; run them there (the build itself runs everywhere).
+      - name: Tests
+        if: matrix.os == 'windows'
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build installers (and attach them to the release for a tag)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: ${{ matrix.args }}
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          releaseName: BeaconServerLauncher __VERSION__
+          releaseDraft: true
+          prerelease: false
+          releaseBody: |
+            **Windows**
+            - `*_x64-setup.exe`: installer.
+            - `*_windows_x64_portable.zip`: portable; unpack anywhere and run `BeaconServerLauncher.exe`.
+
+            **macOS** (Apple silicon and Intel)
+            - `*_universal.dmg`: drag the app to Applications.
+            - `*_macos_universal_portable.zip`: portable; keep `portable.txt` next to the app.
+            - The app is not signed: on the first start right-click it → Open, or run
+              `xattr -dr com.apple.quarantine <folder>` in Terminal.
+
+            **Linux** (x64)
+            - `*.deb` (Debian, Ubuntu, Mint), `*.rpm` (Fedora, openSUSE): installers.
+            - `*.AppImage`: runs without installing (`chmod +x` first).
+            - `*_linux_x64_portable.tar.gz`: AppImage with `portable.txt`; everything stays in its folder.
+
+            Portable versions keep settings, downloaded Java and servers in their own folder,
+            so it can be moved to another computer or a USB drive.
+
+      - name: Portable archive
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          NAME=BeaconServerLauncher
+          DIR="portable/$NAME"
+          mkdir -p "$DIR"
+          cp scripts/portable.txt "$DIR/"
+          case "${{ matrix.os }}" in
+            windows)
+              cp "src-tauri/target/release/$NAME.exe" "$DIR/"
+              ARCHIVE="${NAME}_${VERSION}_windows_x64_portable.zip"
+              (cd portable && 7z a -tzip "../$ARCHIVE" "$NAME" > /dev/null)
+              ;;
+            macos)
+              cp -R "${{ matrix.bundle_dir }}/macos/$NAME.app" "$DIR/"
+              ARCHIVE="${NAME}_${VERSION}_macos_universal_portable.zip"
+              (cd portable && ditto -c -k --sequesterRsrc --keepParent "$NAME" "../$ARCHIVE")
+              ;;
+            linux)
+              cp ${{ matrix.bundle_dir }}/appimage/*.AppImage "$DIR/$NAME.AppImage"
+              chmod +x "$DIR/$NAME.AppImage"
+              ARCHIVE="${NAME}_${VERSION}_linux_x64_portable.tar.gz"
+              tar -czf "$ARCHIVE" -C portable "$NAME"
+              ;;
+          esac
+          echo "ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
+
+      - name: Attach the portable archive to the release
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.ref_name }}" "$ARCHIVE" --clobber
+
+      - name: Keep the files as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BeaconServerLauncher-${{ matrix.os }}
+          path: |
+            ${{ env.ARCHIVE }}
+            ${{ matrix.bundle_dir }}/nsis/*.exe
+            ${{ matrix.bundle_dir }}/dmg/*.dmg
+            ${{ matrix.bundle_dir }}/deb/*.deb
+            ${{ matrix.bundle_dir }}/rpm/*.rpm
+            ${{ matrix.bundle_dir }}/appimage/*.AppImage
