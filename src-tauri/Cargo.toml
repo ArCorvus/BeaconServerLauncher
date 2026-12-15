@@ -1,6 +1,6 @@
 [package]
 name = "mcsrv"
-version = "0.1.1"
+version = "0.1.2"
 description = "BeaconServerLauncher: a local Minecraft server launcher"
 authors = ["mcsrv"]
 edition = "2021"
